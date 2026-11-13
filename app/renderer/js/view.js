@@ -195,7 +195,7 @@ function signHtml(ch, ctx, display) {
   const showLeft = display === 'left';
   const rows = ctx.rows.map(r => {
     const v = r.used == null ? null : showLeft ? r.left : Math.min(100, Math.round(r.used));
-    return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${v == null ? '—' : v + '%'}</em></div>`;
+    return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${r.noLimit ? esc(QP.t('noLimit')) : v == null ? '—' : v + '%'}</em></div>`;
   }).join('');
   let foot = '';
   if (ch.footer === 'reset' && ctx.worstRow && ctx.worstRow.resetsAt) {

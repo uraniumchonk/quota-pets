@@ -28,6 +28,7 @@ Set `server` in `pets/config.json` to a base URL. The app calls two endpoints wi
 | `windows[].id` | Any string. A character's `quota[].window` picks it (e.g. `5h`, `7d`). |
 | `windows[].used_pct` | Percent used, 0–100. `null` shows `—`. |
 | `windows[].resets_at` | Unix seconds of the next reset. Optional; shown as a countdown. |
+| `extras.no_5h_window` | Optional. `true` when the official reply has no 5h window (a plan without a 5h limit); a `5h` row then reads "no limit" instead of `—`. |
 | `windows[].severity` | Optional `normal` / `warning` / `critical`. The app also derives severity from `thresholds` in `config.json` and takes the worse of the two. |
 
 ## `GET /api/agents` (every `pollAgentsSec`, default 20 s)

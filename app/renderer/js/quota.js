@@ -37,6 +37,9 @@ QP.buildContext = function (ch, data, cfg, now) {
   const rows = (ch.quota || []).map(item => {
     const q = quota[item.provider];
     const w = q && q.ok !== false ? (q.windows || []).find(x => x.id === item.window) : null;
+    // agentstat no_5h_window: the official reply has no 5h window (a plan without a 5h limit).
+    // The row says so instead of showing the same dash as missing data.
+    const noLimit = !w && item.window === '5h' && !!q && q.ok !== false && !!q.extras && q.extras.no_5h_window === true;
     const used = w ? w.used_pct : null;
     const left = used == null ? null : Math.max(0, Math.round(100 - used));
     return {
@@ -45,6 +48,7 @@ QP.buildContext = function (ch, data, cfg, now) {
       resetsAt: w && w.resets_at ? w.resets_at * 1000 : null,
       severity: w ? QP.severityOf(used, w.severity, th) : 'normal',
       missing: !w,
+      noLimit,
     };
   });
   let worst = 'normal', minLeft = null, worstRow = null;
