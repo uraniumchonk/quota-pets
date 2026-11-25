@@ -245,8 +245,9 @@ function dragEnd() {
 // The native window stays shown from start to quit. Hiding only blanks the page (renderer
 // event 'shown') and makes the window click-through. Do not go back to win.hide() /
 // win.showInactive() here: they ran on every foreground change, right while Windows was
-// activating the bound window, and on Windows 10 that flashed the screen and left the
-// activated window (Windows Terminal) without keyboard focus, IME icon showing ⊗ (2026-11-13).
+// activating the bound window, and on Windows 10 that flashed the screen on every window
+// switch (2026-11-13). The Windows Terminal IME icon ⊗ seen then also occurs with this app
+// not running (measured 2026-11-25), so it is not a reason for this rule.
 function setShown(on) {
   shown = on;
   if (!on && !editing) win.setIgnoreMouseEvents(true, { forward: true });

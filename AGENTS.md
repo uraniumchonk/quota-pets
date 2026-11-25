@@ -70,8 +70,10 @@ app writes quota numbers onto that paper. Data comes from an HTTP server (`serve
 - Window binding hides the strip by blanking the page (main sends `shown`, the renderer sets
   `body.qp-hidden`) while the native window stays shown and click-through. Do not hide it with
   `win.hide()` / `win.showInactive()`: those ran on every foreground change, while Windows was
-  activating the bound window, and on Windows 10 they flashed the screen and left Windows Terminal
-  without keyboard focus (IME icon ⊗) until the user clicked the taskbar and then the window.
+  activating the bound window, and on Windows 10 they flashed the screen on every window switch.
+  A Windows Terminal problem seen at the same time (IME icon ⊗ after switching back) was blamed on
+  this in 0.10.5; on 2026-11-25 it was reproduced with the app not running, in one Windows Terminal
+  tab only, while new tabs stayed normal, so it is not evidence about this app.
 - PowerShell C# code in `winbind.cjs` must compile as C# 5 (Windows PowerShell 5.1): no string
   interpolation, no `?.`, no `out var`.
 
