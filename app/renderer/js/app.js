@@ -34,6 +34,11 @@ class App {
     QP.strings = cfg.strings || QP.strings;
     QP.lang = cfg.langResolved || QP.lang;
     document.documentElement.lang = QP.lang;
+    if (cfg.rail) cfg.rail.scale = cfg.rail.scale || 1;
+    for (const ch of cfg.chars || []) {
+      ch.offset = Object.assign({ x: 0, y: 0 }, ch.offset);
+      ch.size = Object.assign({ w: 0, h: 0 }, ch.size);
+    }
     this.view.build(cfg);
     this.relayout();
     if (QP.editing) this.editor.render();
@@ -63,10 +68,14 @@ class App {
   tick() {
     if (!this.cfg) return;
     this.cfg.chars.forEach((ch, i) => {
-      const ctx = this.ctxOf(i);
-      const name = this.forcePose[i] || QP.pickPose(ch, ctx, this.cfg);
-      this.view.paint(i, QP.resolvePose(ch, name), ctx);
-      this.view.els[i].lastPose = name;
+      try {
+        const ctx = this.ctxOf(i);
+        const name = this.forcePose[i] || QP.pickPose(ch, ctx, this.cfg);
+        this.view.paint(i, QP.resolvePose(ch, name), ctx);
+        this.view.els[i].lastPose = name;
+      } catch (err) {
+        console.error('tick failed for character', ch && ch.id, err);
+      }
     });
   }
 

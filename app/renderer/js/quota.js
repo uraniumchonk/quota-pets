@@ -32,11 +32,12 @@ QP.loc = function (v) {
 QP.stateLabel = s => QP.t('state.' + s) === 'state.' + s ? s : QP.t('state.' + s);
 
 QP.buildContext = function (ch, data, cfg, now) {
+  data = data || {};
   const th = cfg.thresholds || { warning: 75, critical: 90 };
   const quota = data.quota || {};
-  const rows = (ch.quota || []).map(item => {
+  const rows = (Array.isArray(ch.quota) ? ch.quota : []).map(item => {
     const q = quota[item.provider];
-    const w = q && q.ok !== false ? (q.windows || []).find(x => x.id === item.window) : null;
+    const w = q && q.ok !== false && Array.isArray(q.windows) ? q.windows.find(x => x.id === item.window) : null;
     // agentstat no_5h_window: the official reply has no 5h window (a plan without a 5h limit).
     // The row says so instead of showing the same dash as missing data.
     const noLimit = !w && item.window === '5h' && !!q && q.ok !== false && !!q.extras && q.extras.no_5h_window === true;
@@ -56,7 +57,7 @@ QP.buildContext = function (ch, data, cfg, now) {
     if (QP.SEV_RANK[r.severity] > QP.SEV_RANK[worst]) worst = r.severity;
     if (r.left != null && (minLeft == null || r.left < minLeft)) { minLeft = r.left; worstRow = r; }
   }
-  const agent = (data.agents || []).find(a => a.id === ch.agent) || null;
+  const agent = (Array.isArray(data.agents) ? data.agents : []).find(a => a.id === ch.agent) || null;
   const ageSinceFetch = data.agentsAt ? (now - data.agentsAt) / 1000 : 0;
   const stale = !data.quotaAt || (data.error && now - data.quotaAt > 3 * (cfg.pollQuotaSec || 60) * 1000);
   return {
