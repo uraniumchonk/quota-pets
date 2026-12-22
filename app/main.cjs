@@ -155,14 +155,14 @@ function reload() {
   try { cfg = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
   if (cfg.server !== server) data = noData();
   send('config', cfg);
+  const lost = (cfg.characters || []).filter(id => !cfg.chars.some(ch => ch.id === id));
+  if (lost.length) send('toast', t('err.read', { f: lost.join(', ') + '/character.json' }));
+  registerHotkey();
   restartPolling();
 }
 
 // ---------- demo data (server: "demo"): cycles through calm / busy / empty / idle every 15 s ----------
 function demoData() {
-  const lost = (cfg.characters || []).filter(id => !cfg.chars.some(ch => ch.id === id));
-  if (lost.length) send('toast', t('err.read', { f: lost.join(', ') + '/character.json' }));
-  registerHotkey();
   const now = Date.now(), t = Math.floor(now / 15000) % 4;
   const used = [[20, 35, 10, 5, 25, 15], [60, 80, 40, 30, 78, 60], [97, 99, 70, 50, 93, 100], [30, 45, 12, 8, 20, 40]][t];
   const state = [['working', 'idle', 'working', 'working'], ['working', 'working', 'idle', 'working'],
@@ -193,6 +193,7 @@ async function getJson(url) {
     return await r.json();
   } finally { clearTimeout(t); }
 }
+const RETRY_SEC = 5;
 async function pollQuota() {
   if (isDemo()) { Object.assign(data, demoData()); send('data', data); return; }
   const into = data;
@@ -203,7 +204,6 @@ async function pollQuota() {
     clearTimeout(retry); retry = setTimeout(pollQuota, RETRY_SEC * 1000);
   }
   send('data', data);
-const RETRY_SEC = 5;
 }
 async function pollAgents() {
   if (isDemo()) return;
@@ -449,9 +449,9 @@ app.whenReady().then(() => {
   for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => place());
   watchPets();
   restartPolling();
-});
-
-app.on('window-all-closed', () => app.quit());
 }).catch(e => {   // without this nothing appears, and the lock makes every further start do nothing either
   dialog.showErrorBox(t('app.title'), t('err.start', { e: e.message, dir: PETS }));
   app.exit(1);
+});
+
+app.on('window-all-closed', () => app.quit());
