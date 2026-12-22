@@ -23,7 +23,8 @@ Set `server` in `pets/config.json` to a base URL. The app calls two endpoints wi
 
 | Field | Meaning |
 |---|---|
-| `quota.<provider>` | Any key. A character's `quota[].provider` picks it. |
+| `quota.<provider>` | Any key. A character's `quota[].provider` picks it. Lines of a provider that is not in the reply are left off the sign while the character has other lines to show. |
+| `enabled` | Optional. `false` (a plan that ended or is switched off) leaves its lines off the same way. |
 | `ok` | `false` shows the rows as `—`. |
 | `windows[].id` | Any string. A character's `quota[].window` picks it (e.g. `5h`, `7d`). |
 | `windows[].used_pct` | Percent used, 0–100. `null` shows `—`. |

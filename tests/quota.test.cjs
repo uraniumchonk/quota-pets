@@ -34,3 +34,14 @@ test('no_5h_window: without the flag, a failed read, or a present 5h window, the
   assert.strictEqual(both.rows[0].used, 3);
   assert.strictEqual(ctxOf({ ok: true, windows: [{ id: '7d', used_pct: 10 }], extras: { no_5h_window: 'yes' } }).rows[0].noLimit, false);
 });
+
+test('a plan that ended, or that the server no longer lists, leaves the sign; a failed read keeps its dash', () => {
+  const two = { quota: [...ch.quota, { provider: 'claude2', window: '5h', label: 'Alt 5h' }, { provider: 'claude2', window: '7d', label: 'Alt 7d' }] };
+  const claude = { ok: true, windows: [{ id: '5h', used_pct: 3 }, { id: '7d', used_pct: 10 }] };
+  const labels = (quota) => qp().buildContext(two, { quotaAt: Date.now(), quota }, {}, Date.now()).rows.map(r => r.label).join();
+  assert.strictEqual(labels({ claude, claude2: { ok: null, enabled: false, windows: [] } }), 'Main 5h,Main 7d');
+  assert.strictEqual(labels({ claude }), 'Main 5h,Main 7d');
+  assert.strictEqual(labels({ claude, claude2: { ok: false, windows: [] } }), 'Main 5h,Main 7d,Alt 5h,Alt 7d');
+  assert.strictEqual(labels({}), 'Main 5h,Main 7d,Alt 5h,Alt 7d');
+  assert.strictEqual(labels({ claude2: { enabled: false } }), 'Main 5h,Main 7d,Alt 5h,Alt 7d');
+});

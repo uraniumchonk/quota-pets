@@ -35,7 +35,12 @@ QP.buildContext = function (ch, data, cfg, now) {
   data = data || {};
   const th = cfg.thresholds || { warning: 75, critical: 90 };
   const quota = data.quota || {};
-  const rows = (Array.isArray(ch.quota) ? ch.quota : []).map(item => {
+  // A plan the server no longer lists, or marks enabled: false, takes its lines off the sign;
+  // a character with nothing else to show keeps them, so the sign never goes blank.
+  let items = Array.isArray(ch.quota) ? ch.quota : [];
+  const listed = items.filter(item => quota[item.provider] && quota[item.provider].enabled !== false);
+  if (listed.length) items = listed;
+  const rows = items.map(item => {
     const q = quota[item.provider];
     const w = q && q.ok !== false && Array.isArray(q.windows) ? q.windows.find(x => x.id === item.window) : null;
     // agentstat no_5h_window: the official reply has no 5h window (a plan without a 5h limit).
