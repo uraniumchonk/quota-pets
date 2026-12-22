@@ -224,12 +224,13 @@ function anchorPos(anchor, w, disp) {
 function place(size) {
   const r = cfg.rail;
   const [w, h] = size || win.getSize();
-  let x, y;
-  if (r.anchor === 'free') { x = r.x; y = r.y; }
-  else {
-    const disp = screen.getAllDisplays().find(d => d.id === r.display) || screen.getPrimaryDisplay();
-    const a = anchorPos(r.anchor, w, disp);
-    x = a.x + r.x; y = a.y + r.y;
+  const all = screen.getAllDisplays();
+  let { x, y } = r;
+  const free = r.anchor === 'free';
+  // a free position on a monitor that is gone: top centre until the monitor is back
+  if (!free || !all.some(({ bounds: b }) => x < b.x + b.width && x + w > b.x && y < b.y + b.height && y + h > b.y)) {
+    const a = anchorPos(r.anchor, w, all.find(d => d.id === r.display) || screen.getPrimaryDisplay());
+    x = a.x + (free ? 0 : r.x); y = a.y + (free ? 0 : r.y);
   }
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
 }
@@ -440,7 +441,7 @@ app.whenReady().then(() => {
   binder.start();
   registerHotkey();
   app.on('before-quit', () => { binder.stop(); globalShortcut.unregisterAll(); });
-  screen.on('display-metrics-changed', () => place());
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => place());
   watchPets();
   restartPolling();
 });
