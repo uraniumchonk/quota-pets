@@ -63,7 +63,9 @@
     "ed.toggleOwn": "切換專用／共用",
     "ed.save": "存檔 Ctrl+S",
     "ed.lock": "鎖定 Enter",
-    "ed.cancel": "放棄 Esc"
+    "ed.cancel": "放棄 Esc",
+    "err.start": "開不起來：{e}\n\n檔案在 {dir}。改好它，或把整個資料夾改名（會重新裝一份），再開一次。",
+    "err.read": "{f} 讀不懂"
   },
   "en": {
     "menu.adjust": "Adjust…",
@@ -129,6 +131,8 @@
     "ed.toggleOwn": "Own / shared box",
     "ed.save": "Save Ctrl+S",
     "ed.lock": "Lock Enter",
-    "ed.cancel": "Discard Esc"
+    "ed.cancel": "Discard Esc",
+    "err.start": "Cannot start: {e}\n\nThe files are in {dir}. Repair the file, or rename the whole folder (a new one is installed), then start again.",
+    "err.read": "Cannot read {f}"
   }
 }

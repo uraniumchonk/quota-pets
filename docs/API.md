@@ -4,7 +4,7 @@ Set `server` in `pets/config.json` to a base URL. The app calls two endpoints wi
 `GET` and expects JSON. Fields not listed here are ignored. Any language works;
 `tools/example_server.py` is a minimal server to start from.
 
-## `GET /api/quota` (every `pollQuotaSec`, default 60 s)
+## `GET /api/quota` (every `pollQuotaSec`, default 60 s; 5 s after a failed read)
 
 ```json
 {

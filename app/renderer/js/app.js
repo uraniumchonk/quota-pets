@@ -19,7 +19,7 @@ class App {
     host.on('config', c => this.setConfig(c));
     host.on('data', d => { this.data = d; this.tick(); });
     host.on('toast', text => { const i = this.cfg.chars.length ? 0 : -1; if (i >= 0) this.view.say(i, text, 3); });
-    host.on('editing', on => (on ? this.editor.start() : this.editor.stop(), this.relayout()));
+    host.on('editing', on => { on ? this.editor.start() : this.editor.stop(); this.over = false; this.relayout(); });
     if (editing) this.editor.start();
     this.bindPointer();
     this.bindWheel();
@@ -191,12 +191,14 @@ class App {
       if (QP.editing) { this.editor.dragBy(dx, dy); down.x = e.screenX; down.y = e.screenY; }
       else if (!down.dragging && !this.cfg.rail.locked) { down.dragging = true; document.body.classList.add('dragging'); host.dragStart(); }
     });
-    document.addEventListener('pointerup', () => {
+    const up = e => {
       if (!down) return;
       if (down.dragging) { host.dragEnd(); document.body.classList.remove('dragging'); }
-      else if (!down.moved && !QP.editing && down.i != null) this.react(down.i);
+      else if (e.type === 'pointerup' && !down.moved && !QP.editing && down.i != null) this.react(down.i);
       down = null;
-    });
+    };
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);   // Windows took the pointer away: no pointerup comes
   }
 }
 

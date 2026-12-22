@@ -12,17 +12,17 @@ const APP = path.join(__dirname, '..', 'app');
 const BUNDLED = path.join(APP, 'pets');
 const STR = require(path.join(APP, 'i18n.json'));
 
-function makeElectronStub(userData) {
+function makeElectronStub(userData, opts) {
   const sent = [];
   const handlers = {};
-  const trayHandlers = {};
+  const trayHandlers = {}, screenHandlers = {};
   let menuTemplate = null;
   const calls = [];               // native window operations, in order
   const win = {
     isDestroyed: () => false,
     webContents: { send: (ch, v) => sent.push([ch, v]), openDevTools() {} },
     setAlwaysOnTop: () => calls.push(['setAlwaysOnTop']), setVisibleOnAllWorkspaces() {}, loadFile() {},
-    once() {}, setIgnoreMouseEvents: (ignore) => calls.push(['setIgnoreMouseEvents', ignore]), setBounds() {},
+    once() {}, setIgnoreMouseEvents: (ignore) => calls.push(['setIgnoreMouseEvents', ignore]), setBounds: b => calls.push(['setBounds', b.x, b.y]),
     getSize: () => [600, 300], getPosition: () => [0, 0],
     showInactive: () => calls.push(['showInactive']), hide: () => calls.push(['hide']),
     show: () => calls.push(['show']), focus: () => calls.push(['focus']),
@@ -36,16 +36,17 @@ function makeElectronStub(userData) {
       getLocale: () => 'en-US',
       getLoginItemSettings: () => ({ openAtLogin: false }),
       setLoginItemSettings() {},
-      quit() {},
+      quit() {}, exit: code => calls.push(['exit', code]),
       on() {},
     },
+    dialog: { showErrorBox: (title, text) => calls.push(['errorBox', text]) },
     BrowserWindow: function () { return win; },
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on: (ch, fn) => { handlers[ch] = fn; } },
     screen: {
-      getAllDisplays: () => [display], getPrimaryDisplay: () => display,
+      getAllDisplays: () => opts.displays || [display], getPrimaryDisplay: () => display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }),
       getDisplayNearestPoint: () => display,
-      on() {},
+      on: (ev, fn) => { screenHandlers[ev] = fn; },
     },
     Menu: { buildFromTemplate: t => { menuTemplate = t; return { __template: t, popup() {} }; } },
     Tray: function () {
@@ -56,25 +57,26 @@ function makeElectronStub(userData) {
       createFromPath: () => ({ isEmpty: () => true, resize: () => ({}) }),
       createEmpty: () => ({}),
     },
-    globalShortcut: { unregisterAll() {}, register: () => true },
+    globalShortcut: { unregisterAll() {}, register: key => calls.push(['hotkey', key]) },
   };
-  return { electron, sent, calls, handlers, trayHandlers, getMenuTemplate: () => menuTemplate };
+  return { electron, sent, calls, handlers, trayHandlers, screenHandlers, getMenuTemplate: () => menuTemplate };
 }
 
 // Boot the real main.cjs against a throwaway userData dir.
 // opts.shouldShow: what the fake window binder answers (default null = no data yet);
 // stub.onBind() runs main's binder callback, as a foreground change on Windows would.
 async function bootMain(userData, opts = {}) {
-  const stub = makeElectronStub(userData);
+  const stub = makeElectronStub(userData, opts);
   const realFs = require('fs');
   const fsStub = Object.create(realFs);
-  fsStub.watch = () => { throw new Error('watch disabled in tests'); };
+  fsStub.watch = () => {};
+  Object.assign(fsStub, opts.fs);
   const sandbox = {
     console,
-    process,
-    Buffer,
+    process: opts.platform ? Object.create(process, { platform: { value: opts.platform } }) : process,
+    Buffer, AbortController, fetch: opts.fetch,
     Date,
-    setTimeout, clearTimeout,
+    setTimeout: opts.setTimeout || setTimeout, clearTimeout,
     setInterval: () => 0, clearInterval: () => {},
     __dirname: APP,
     require: name => {
@@ -93,7 +95,7 @@ async function bootMain(userData, opts = {}) {
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(APP, 'main.cjs'), 'utf8'), sandbox, { filename: 'main.cjs' });
-  await new Promise(r => setImmediate(r));   // let app.whenReady() fire
+  for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r));   // let app.whenReady() and its catch fire
   return stub;
 }
 
@@ -107,8 +109,11 @@ function menuItem(stub, key) {
   return item;
 }
 
+const dirs = [];              // 20 MB of pictures each
+process.on('exit', () => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })));
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-'));
+  dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-')));
+  return dirs.at(-1);
 }
 
 test('fresh install: bundle v10 with showQuotaEmptyPose on', async () => {
@@ -201,4 +206,143 @@ test('window binding: hiding blanks the page and never hides or reshows the nati
   const native = stub.calls.filter(([op]) => ['hide', 'show', 'showInactive', 'setAlwaysOnTop', 'focus'].includes(op));
   assert.deepEqual(native.filter(([op]) => op !== 'setAlwaysOnTop'), [], 'no native hide/show/focus on foreground changes');
   assert.equal(native.length, 1, 'setAlwaysOnTop only once, at window creation');
+});
+
+test('broken config.json at start: says which file and ends, instead of a running app with nothing on screen', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  fs.writeFileSync(path.join(dir, 'pets', 'config.json'), '{ "server": "demo", }');
+  const stub = await bootMain(dir);
+  const box = stub.calls.find(([op]) => op === 'errorBox');
+  assert.ok(box, 'an error box was shown');
+  assert.match(box[1], /config\.json: /);
+  assert.deepEqual(stub.calls.pop(), ['exit', 1], 'the lock is free for the next start');
+});
+
+test('config.json with a byte order mark (Notepad, PowerShell) is read', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const f = path.join(dir, 'pets', 'config.json');
+  fs.writeFileSync(f, '\uFEFF' + fs.readFileSync(f, 'utf8'));
+  assert.equal((await bootMain(dir)).handlers.init().cfg.bundleVersion, 10);
+});
+
+test('a save that fails halfway (full disk) leaves the old config.json whole', async () => {
+  const dir = tmpDir();
+  let full = false;
+  const stub = await bootMain(dir, { fs: { writeFileSync(f, text, o) {
+    fs.writeFileSync(f, full ? text.slice(0, 40) : text, o);
+    if (full) throw new Error('ENOSPC');
+  } } });
+  full = true;
+  stub.trayHandlers.click();
+  assert.throws(() => menuItem(stub, 'menu.lock').click({ checked: false }), /ENOSPC/);
+  assert.equal(readCfg(dir).rail.locked, true);
+});
+
+const setCfg = (dir, change) => {
+  const c = readCfg(dir); change(c);
+  fs.writeFileSync(path.join(dir, 'pets', 'config.json'), JSON.stringify(c));
+};
+const tick = () => new Promise(r => setTimeout(r, 0));
+const last = (stub, ch) => stub.sent.filter(([c]) => c === ch).pop()?.[1];
+
+test('reload: a file that does not parse is named on the strip', async () => {
+  const dir = tmpDir();
+  const stub = await bootMain(dir);
+  stub.trayHandlers.click();
+  const ch = path.join(dir, 'pets', 'characters', 'grok', 'character.json'), good = fs.readFileSync(ch);
+  fs.writeFileSync(ch, '{,}');
+  menuItem(stub, 'menu.reload').click();
+  assert.equal(last(stub, 'toast'), 'Cannot read grok/character.json');
+  fs.writeFileSync(ch, good);
+  fs.writeFileSync(path.join(dir, 'pets', 'config.json'), '{,}');
+  menuItem(stub, 'menu.reload').click();
+  assert.equal(last(stub, 'toast'), 'Cannot read config.json');
+});
+
+test('reload: a new server starts without the numbers of the old one, and a new hotkey counts at once', async () => {
+  const dir = tmpDir();
+  const stub = await bootMain(dir, { platform: 'win32', fetch: async () => { throw new Error('refused'); }, setTimeout: () => 0 });
+  assert.ok(stub.handlers.init().data.quota.claude, 'demo numbers');
+  setCfg(dir, c => { c.server = 'http://typo'; c.bind.hotkey = 'Ctrl+Alt+Q'; });
+  stub.trayHandlers.click();
+  menuItem(stub, 'menu.reload').click();
+  await tick();
+  assert.equal(stub.handlers.init().data.quota, null);
+  assert.equal(stub.handlers.init().data.agents, null);
+  assert.deepEqual(stub.calls.filter(([op]) => op === 'hotkey').map(x => x[1]), ['CommandOrControl+Alt+B', 'CommandOrControl+Alt+Q']);
+});
+
+test('a failed quota read is tried again after seconds, not after a whole period', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  setCfg(dir, c => { c.server = 'http://pc'; });
+  let up = false;
+  const waits = [];
+  const stub = await bootMain(dir, {
+    fetch: async () => { if (!up) throw new Error('refused'); return { ok: true, json: async () => ({ quota: { claude: { ok: true } }, agents: [] }) }; },
+    setTimeout: (fn, ms) => { if (ms !== 8000) waits.push([fn, ms]); return 0; },
+  });
+  await tick();
+  assert.equal(waits.length, 1);
+  assert.equal(waits[0][1], 5000);
+  up = true;
+  await waits[0][0]();
+  assert.ok(stub.handlers.init().data.quota.claude);
+  assert.equal(waits.length, 1, 'no more retries once it answers');
+});
+
+test('a monitor that goes away: the strip comes to the main one, and goes back when the monitor returns', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  setCfg(dir, c => { Object.assign(c.rail, { anchor: 'free', x: 2500, y: 30 }); });
+  const one = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, two = { id: 2, bounds: { x: 1920, y: 0, width: 1920, height: 1080 } };
+  const opts = { displays: [one, two] };
+  const stub = await bootMain(dir, opts);
+  const at = () => stub.calls.filter(([op]) => op === 'setBounds').pop();
+  stub.handlers.size({}, 600, 300);
+  assert.deepEqual(at(), ['setBounds', 2500, 30]);
+  opts.displays = [one];
+  stub.screenHandlers['display-removed']();
+  assert.deepEqual(at(), ['setBounds', 660, 0]);
+  opts.displays = [one, two];
+  stub.screenHandlers['display-added']();
+  assert.deepEqual(at(), ['setBounds', 2500, 30]);
+});
+
+test('after adjust mode the window lets clicks through again until the pointer is over a character', async () => {
+  const stub = await bootMain(tmpDir());
+  const ignore = () => stub.calls.filter(([op]) => op === 'setIgnoreMouseEvents').pop()[1];
+  stub.handlers.edit({}, true);
+  assert.equal(ignore(), false);
+  stub.handlers.edit({}, false);
+  assert.equal(ignore(), true);
+});
+
+test('a save keeps the picture version, a replaced picture changes it', async () => {
+  const dir = tmpDir();
+  const stub = await bootMain(dir);
+  stub.trayHandlers.click();
+  const first = stub.handlers.init().cfg.version;
+  await new Promise(r => setTimeout(r, 5));
+  menuItem(stub, 'menu.lock').click({ checked: false });
+  assert.equal(last(stub, 'config').version, first);
+  fs.appendFileSync(path.join(dir, 'pets', 'characters', 'codex', '03_idle.png'), 'x');
+  menuItem(stub, 'menu.reload').click();
+  assert.notEqual(last(stub, 'config').version, first);
+});
+
+test('bundle upgrade: keeps the agent a character follows; a folder Windows will not rename does not stop the start', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const f = path.join(dir, 'pets', 'characters', 'qwen', 'character.json');
+  const ch = JSON.parse(fs.readFileSync(f, 'utf8')); ch.agent = 'my:agent';
+  fs.writeFileSync(f, JSON.stringify(ch));
+  setCfg(dir, c => { c.bundleVersion = 9; });
+  const held = await bootMain(dir, { fs: { renameSync() { throw new Error('EPERM'); } } });
+  assert.equal(held.handlers.init?.().cfg.bundleVersion, 9);
+  const stub = await bootMain(dir);
+  assert.equal(stub.handlers.init().cfg.bundleVersion, 10);
+  assert.equal(stub.handlers.init().cfg.chars[3].agent, 'my:agent');
 });
