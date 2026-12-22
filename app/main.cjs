@@ -1,6 +1,6 @@
 // Quota pets: a transparent always-on-top strip of characters that show AI subscription quota.
 // Main process owns the window, the pets folder (config + art), polling and the menus.
-const { app, BrowserWindow, ipcMain, screen, Menu, Tray, shell, nativeImage, globalShortcut } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, screen, Menu, Tray, shell, nativeImage, globalShortcut } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -38,7 +38,16 @@ function copyDir(src, dst) {
     if (e.isDirectory()) copyDir(s, d); else if (!fs.existsSync(d)) fs.copyFileSync(s, d);
   }
 }
-function readJson(p) { return JSON.parse(fs.readFileSync(p, 'utf8')); }
+function readJson(p) {
+  const text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');   // Notepad and PowerShell may put a BOM first
+  try { return JSON.parse(text); } catch (e) { throw new Error(path.basename(p) + ': ' + e.message); }
+}
+// A full disk or a power cut during a save leaves the old file, never half of the new one.
+function writeJson(p, value) {
+  const text = JSON.stringify(value, null, 2) + '\n';
+  fs.writeFileSync(p + '.tmp', text, { flush: true });
+  try { fs.renameSync(p + '.tmp', p); } catch { fs.writeFileSync(p, text); }   // Windows: another program holds the file
+}
 
 // A newer bundle (config.json bundleVersion) replaces the user's copy; the old copy is kept as pets.bak-<time>.
 function installPets() {
@@ -48,7 +57,7 @@ function installPets() {
   let bak = null;
   if (mine && mine < bundled) {
     bak = PETS + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
-    fs.renameSync(PETS, bak);
+    try { fs.renameSync(PETS, bak); } catch (e) { console.error('upgrade', e.message); bak = null; }   // Windows: a file in it is open; next start tries again
   }
   copyDir(BUNDLED, PETS);
   if (bak) try { carryOver(bak); } catch (e) { console.error('carry over', e.message); }
@@ -65,7 +74,7 @@ function carryOver(bak) {
     if (k in oldTop) top[k] = oldTop[k];
   }
   if (top.bind && (oldTop.bundleVersion || 1) < 6) top.bind.hideDelaySec = 0.2;   // v5 waited 1.5 s
-  fs.writeFileSync(path.join(PETS, 'config.json'), JSON.stringify(top, null, 2) + '\n');
+  writeJson(path.join(PETS, 'config.json'), top);
   for (const id of top.characters || []) {
     const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of)) continue;
@@ -78,7 +87,7 @@ function carryOver(bak) {
       const op = old.poses && old.poses[name];
       if (op && op.textBox && op.img === p.img) p.textBox = op.textBox;
     }
-    fs.writeFileSync(f, JSON.stringify(ch, null, 2) + '\n');
+    writeJson(f, ch);
   }
 }
 
@@ -116,10 +125,10 @@ function loadConfig() {
 function saveConfig(next) {
   suppressWatchUntil = Date.now() + 1500;
   const { chars, version, langResolved, strings, ...top } = next;
-  fs.writeFileSync(path.join(PETS, 'config.json'), JSON.stringify(top, null, 2) + '\n');
+  writeJson(path.join(PETS, 'config.json'), top);
   for (const ch of chars) {
     const { id, base, ...rest } = ch;
-    fs.writeFileSync(path.join(PETS, 'characters', id, 'character.json'), JSON.stringify(rest, null, 2) + '\n');
+    writeJson(path.join(PETS, 'characters', id, 'character.json'), rest);
   }
   cfg = loadConfig();
 }
@@ -424,3 +433,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
+}).catch(e => {   // without this nothing appears, and the lock makes every further start do nothing either
+  dialog.showErrorBox(t('app.title'), t('err.start', { e: e.message, dir: PETS }));
+  app.exit(1);
