@@ -38,17 +38,16 @@ QP.View = class {
 
   build(cfg) {
     this.cfg = cfg;
-    this.lay = QP.layout(cfg);
-    const r = cfg.rail;
+    // Same pictures as before (a save, a menu choice): keep them. New ones stay blank until decoded.
+    const key = JSON.stringify([cfg.version, cfg.chars.map(ch => [ch.base, Object.values(ch.poses || {}).map(p => p && [p.img, p.front])])]);
+    if (key === this.key) { this.placeAll(); return; }
+    this.key = key;
     this.root.innerHTML = '';
-    this.root.style.width = this.lay.width + 'px';
-    this.root.style.height = this.lay.height + 'px';
 
     this.ledge = document.createElement('div');
     this.ledge.className = 'ledge hit';
     this.ledge.dataset.part = 'ledge';
     this.root.appendChild(this.ledge);
-    this.placeLedge();
 
     this.els = cfg.chars.map((ch, i) => {
       const back = frame('back'), front = frame('front');
@@ -114,13 +113,15 @@ QP.View = class {
     st.transform = `rotate(${t.rotate || 0}deg)`;
     st.color = t.color || '';
     st.fontSize = (t.fontSize || 20) * k + 'px';
-    if (t.font) st.fontFamily = t.font;
+    st.fontFamily = t.font || '';
 
     const html = pose.text ? `<div class="tb-msg">${esc(QP.loc(pose.text))}</div>` : pose.showQuota ? signHtml(ch, ctx, this.cfg.display) : '';
     e.tb.hidden = !html && !QP.editing;
-    if (html !== e.html) { e.inner.innerHTML = html; e.html = html; fit(e); }
-    else if (e.fitFor !== `${t.w}x${t.h}x${t.fontSize}x${k}`) fit(e);
-    e.fitFor = `${t.w}x${t.h}x${t.fontSize}x${k}`;
+    const box = [t.w, t.h, t.fontSize, t.font, k].join();
+    if (html === e.html && box === e.box) return;
+    if (html !== e.html) e.inner.innerHTML = e.html = html;
+    e.box = box;
+    fit(e);
   }
 
   say(i, text, sec) {
@@ -161,11 +162,11 @@ function mediaEl(e, layer, base, file, ver) {
   const isVideo = /\.(webm|mp4)$/i.test(file);
   const el = isVideo ? Object.assign(document.createElement('video'), { autoplay: true, loop: true, muted: true, playsInline: true }) : document.createElement('img');
   el.className = 'media off'; el.draggable = false;
-  const m = { el, url, ready: false };
+  const m = { el, url };
   m.wait = (isVideo
     ? new Promise(res => { el.addEventListener('loadeddata', res, { once: true }); el.addEventListener('error', res, { once: true }); })
     : new Promise(res => { el.onload = () => (el.decode ? el.decode().catch(() => {}) : Promise.resolve()).then(res); el.onerror = res; })
-  ).then(() => { m.ready = true; });
+  );
   el.src = url;
   e[layer].prepend(el);
   cache[file] = m;

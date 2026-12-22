@@ -117,7 +117,11 @@ function loadConfig() {
       c.chars.push(ch);
     } catch (e) { console.error('character', id, e.message); }
   }
-  c.version = Date.now();     // cache-buster so replaced images reload
+  // changes when a picture file changes, so the strip loads its pictures again only then
+  c.version = c.chars.flatMap(ch => Object.values(ch.poses || {}).flatMap(p => [p && p.img, p && p.front]).filter(Boolean).map(f => {
+    const st = fs.statSync(path.join(PETS, 'characters', ch.id, f), { throwIfNoEntry: false });
+    return st ? st.mtimeMs + st.size : 0;
+  })).reduce((a, n) => (a * 31 + Math.round(n)) % 1e12, 7);
   c.langResolved = langOf(c);
   c.strings = STR[c.langResolved];
   return c;
