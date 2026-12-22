@@ -23,8 +23,9 @@ const BUNDLED = path.join(__dirname, 'pets');
 let PETS;                       // user copy, editable: %APPDATA%/quota-pets/pets
 let win, tray, cfg;
 let editing = false;
-let data = { quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null };
-let timers = [];
+const noData = () => ({ quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null });
+let data = noData();
+let timers = [], retry;
 let suppressWatchUntil = 0;
 let binder, shown = true, hideTimer = null;
 
@@ -145,13 +146,18 @@ function watchPets() {
 }
 
 function reload() {
-  try { cfg = loadConfig(); } catch (e) { console.error('config', e.message); return; }
+  const { server } = cfg;
+  try { cfg = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
+  if (cfg.server !== server) data = noData();
   send('config', cfg);
   restartPolling();
 }
 
 // ---------- demo data (server: "demo"): cycles through calm / busy / empty / idle every 15 s ----------
 function demoData() {
+  const lost = (cfg.characters || []).filter(id => !cfg.chars.some(ch => ch.id === id));
+  if (lost.length) send('toast', t('err.read', { f: lost.join(', ') + '/character.json' }));
+  registerHotkey();
   const now = Date.now(), t = Math.floor(now / 15000) % 4;
   const used = [[20, 35, 10, 5, 25, 15], [60, 80, 40, 30, 78, 60], [97, 99, 70, 50, 93, 100], [30, 45, 12, 8, 20, 40]][t];
   const state = [['working', 'idle', 'working', 'working'], ['working', 'working', 'idle', 'working'],
@@ -184,18 +190,25 @@ async function getJson(url) {
 }
 async function pollQuota() {
   if (isDemo()) { Object.assign(data, demoData()); send('data', data); return; }
-  try { const j = await getJson(cfg.server + '/api/quota'); data.quota = j.quota; data.quotaAt = Date.now(); data.error = null; }
-  catch (e) { data.error = String(e.message || e); }
+  const into = data;
+  try { const j = await getJson(cfg.server + '/api/quota'); into.quota = j.quota; into.quotaAt = Date.now(); into.error = null; }
+  catch (e) {
+    into.error = String(e.message || e);
+    // the network comes up some seconds after a login or a wake-up: do not wait a whole period
+    clearTimeout(retry); retry = setTimeout(pollQuota, RETRY_SEC * 1000);
+  }
   send('data', data);
+const RETRY_SEC = 5;
 }
 async function pollAgents() {
   if (isDemo()) return;
-  try { const j = await getJson(cfg.server + '/api/agents'); data.agents = j.agents; data.agentsAt = Date.now(); }
-  catch (e) { data.error = String(e.message || e); }
+  const into = data;
+  try { const j = await getJson(cfg.server + '/api/agents'); into.agents = j.agents; into.agentsAt = Date.now(); }
+  catch (e) { into.error = String(e.message || e); }
   send('data', data);
 }
 function restartPolling() {
-  timers.forEach(clearInterval);
+  timers.forEach(clearInterval); clearTimeout(retry);
   pollQuota(); pollAgents();
   timers = [setInterval(pollQuota, (isDemo() ? 5 : cfg.pollQuotaSec || 60) * 1000), setInterval(pollAgents, (cfg.pollAgentsSec || 20) * 1000)];
 }
