@@ -80,6 +80,7 @@ function carryOver(bak) {
     const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of)) continue;
     const ch = readJson(f), old = readJson(of);
+    if (old.agent) ch.agent = old.agent;
     if (old.offset) ch.offset = old.offset;
     if (old.scale) ch.scale = old.scale;
     const oldNormal = old.poses && old.poses.normal && old.poses.normal.img;

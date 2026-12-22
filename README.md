@@ -252,7 +252,7 @@ Interface strings live in `app/i18n.json`; a new language is one more block with
 When a new build carries a higher `bundleVersion`, the old folder is renamed `pets.bak-<time>`, the
 new characters and pictures are installed, and your tuning is carried over: placement, row size and
 gap, zoom, lock, binding, server, language, used / left display, the quota empty pose switch, plus
-each character's position, size and text boxes. A text box is carried over only while its pose
+each character's `agent`, position, size and text boxes. A text box is carried over only while its pose
 still uses the same picture file name.
 
 ## Privacy
