@@ -387,7 +387,7 @@ function menu() {
 }
 function setEditing(on) {
   editing = on;
-  win.setIgnoreMouseEvents(false);
+  win.setIgnoreMouseEvents(!on, { forward: true });
   if (on) win.focus();
   send('editing', on);
   if (binder) applyVisibility();
