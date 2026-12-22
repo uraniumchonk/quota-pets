@@ -128,3 +128,23 @@ test('setShown / bindPointer: a blanked strip never reports a hover hit, and sho
   listeners.mousemove({ clientX: 5, clientY: 5 });
   assert.deepEqual(hits, [true], 'hover is reported again after showing');
 });
+
+test('bindPointer: a drag ends when Windows takes the pointer away', () => {
+  const { sandbox, App } = bootApp();
+  const listeners = {}, sent = [];
+  sandbox.document.addEventListener = (ev, fn) => { listeners[ev] = fn; };
+  sandbox.document.body = { classList: { add() {}, remove() {}, toggle() {} } };
+  sandbox.host = { hit() {}, menu() {}, dragStart: () => sent.push('start'), dragEnd: () => sent.push('end') };
+  const app = new App();
+  app.cfg = { rail: { locked: false } };
+  app.hitAt = () => ({ i: 0, part: 'img' });
+  app.react = () => sent.push('react');
+  app.bindPointer();
+  listeners.pointerdown({ button: 0, screenX: 0, screenY: 0, target: {} });
+  listeners.pointermove({ screenX: 9, screenY: 0 });
+  listeners.pointercancel({ type: 'pointercancel' });
+  assert.deepEqual(sent, ['start', 'end']);
+  listeners.pointerdown({ button: 0, screenX: 0, screenY: 0, target: {} });
+  listeners.pointercancel({ type: 'pointercancel' });
+  assert.deepEqual(sent, ['start', 'end'], 'a cancelled press is no click');
+});
