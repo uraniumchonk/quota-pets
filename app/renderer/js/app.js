@@ -191,12 +191,14 @@ class App {
       if (QP.editing) { this.editor.dragBy(dx, dy); down.x = e.screenX; down.y = e.screenY; }
       else if (!down.dragging && !this.cfg.rail.locked) { down.dragging = true; document.body.classList.add('dragging'); host.dragStart(); }
     });
-    document.addEventListener('pointerup', () => {
+    const up = e => {
       if (!down) return;
       if (down.dragging) { host.dragEnd(); document.body.classList.remove('dragging'); }
-      else if (!down.moved && !QP.editing && down.i != null) this.react(down.i);
+      else if (e.type === 'pointerup' && !down.moved && !QP.editing && down.i != null) this.react(down.i);
       down = null;
-    });
+    };
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);   // Windows took the pointer away: no pointerup comes
   }
 }
 
