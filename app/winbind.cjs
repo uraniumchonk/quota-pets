@@ -130,7 +130,9 @@ class WinBind {
       }
     });
     this.proc.stderr.on('data', d => console.error('winwatch', String(d).slice(0, 300)));
-    this.proc.on('exit', () => { this.proc = null; setTimeout(() => this.start(), 5000); });
+    const again = () => { this.proc = null; setTimeout(() => this.start(), 5000); };
+    this.proc.on('exit', again);
+    this.proc.on('error', e => { console.error('winwatch', e.message); again(); });   // could not be started: no 'exit' follows
   }
 
   stop() { if (this.proc) { this.proc.removeAllListeners('exit'); this.proc.kill(); this.proc = null; } }
