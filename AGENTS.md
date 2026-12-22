@@ -88,6 +88,7 @@ app writes quota numbers onto that paper. Data comes from an HTTP server (`serve
 
 ## Checking your work
 
+- `npm test` (node only, no Electron): readings, rules, the renderer against broken payloads, the main process.
 - Syntax: `node --check` on each `.cjs` / `.js` file.
 - Browser preview with fake data: `cd app && python3 -m http.server 18777`, open
   `http://127.0.0.1:18777/renderer/index.html` (`?state=warning|critical|sleep`, `?edit=1`, `?lang=en`).
