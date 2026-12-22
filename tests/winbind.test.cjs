@@ -16,10 +16,12 @@ test('PowerShell that cannot be started is tried again and does not end the app'
     module: mod, process: { platform: 'win32', pid: 1 }, console: { error() {} }, setTimeout: fn => waits.push(fn),
     require: name => (name === 'child_process' ? { spawn } : require(name)),
   });
-  const b = new mod.exports.WinBind(fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-')), () => {});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-'));
+  const b = new mod.exports.WinBind(dir, () => {});
   b.start();
   started[0].emit('error', new Error('spawn EACCES'));
   assert.equal(waits.length, 1);
   waits[0]();
   assert.equal(started.length, 2);
+  fs.rmSync(dir, { recursive: true });
 });

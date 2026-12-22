@@ -69,7 +69,7 @@ async function bootMain(userData, opts = {}) {
   const stub = makeElectronStub(userData, opts);
   const realFs = require('fs');
   const fsStub = Object.create(realFs);
-  fsStub.watch = (_dir, _opts, fn) => { stub.onFileChange = fn; };
+  fsStub.watch = () => {};
   Object.assign(fsStub, opts.fs);
   const sandbox = {
     console,
@@ -109,8 +109,11 @@ function menuItem(stub, key) {
   return item;
 }
 
+const dirs = [];              // 20 MB of pictures each
+process.on('exit', () => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })));
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-'));
+  dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'qp-test-')));
+  return dirs.at(-1);
 }
 
 test('fresh install: bundle v10 with showQuotaEmptyPose on', async () => {
