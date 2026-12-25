@@ -1,5 +1,5 @@
 // Browser preview without Electron: serve the app folder over http and open
-// renderer/index.html (?edit=1 opens adjust mode, ?state=warning|critical|sleep picks sample data, ?no5h=1 drops the main Claude 5h window, ?lang=en).
+// renderer/index.html (?edit=1 opens adjust mode, ?state=warning|critical|sleep picks sample data, ?no5h=1 drops the main Claude 5h window, ?ended=1 ends the second Claude plan, ?lang=en).
 if (!window.host) (function () {
   const q = new URLSearchParams(location.search);
   const handlers = {};
@@ -12,7 +12,7 @@ if (!window.host) (function () {
     quota: {
       claude: q.get('no5h') ? { ok: true, windows: [win('7d', used[1], 70)], extras: { no_5h_window: true } }
         : { ok: true, windows: [win('5h', used[0], 2.2), win('7d', used[1], 70)] },
-      claude2: { ok: true, windows: [win('5h', used[2], 3.5), win('7d', used[3], 90)] },
+      claude2: q.get('ended') ? { ok: null, enabled: false, windows: [] } : { ok: true, windows: [win('5h', used[2], 3.5), win('7d', used[3], 90)] },
       codex: { ok: true, windows: [win('7d', used[4], 120)] },
       grok: { ok: true, windows: [win('7d', used[5], 60)] },
     },
