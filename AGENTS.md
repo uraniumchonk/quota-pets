@@ -50,8 +50,8 @@ quota numbers onto it. Somebody asleep has no sign and a small picture of her ow
   by `rail.zoom`, then sets real pixel sizes. Do not reintroduce CSS `transform: scale()` on the
   rail or frames: animated layers keep their first raster scale and turn blurry after zooming.
 - A pose with a `size` of its own changes the room its character takes. The row moves only when the
-  new picture is up (`arrive` in `view.js`), and the window keeps the width of everybody awake, so it
-  does not have to be resized in the middle of a movement. `slide` scales a frame for 380 ms and ends
+  new picture is up (`arrive` in `view.js`), and the window keeps one size, reserved for the widest and
+  the tallest combination of poses, so it does not have to be resized in the middle of a movement. `slide` scales a frame for 380 ms and ends
   at scale 1.
 - `room` (main → renderer) is how far the strip may reach: to the edge of its screen, minus 140 px for
   the buttons of a window while it stands at the top edge. `QP.layout` shrinks a longer row.
@@ -68,8 +68,8 @@ quota numbers onto it. Somebody asleep has no sign and a small picture of her ow
 - New character: new folder under `app/pets/characters/`, add its id to `cast` and `characters` in
   `config.json`.
 - Changing bundled `pets/` content: raise `bundleVersion` in `app/pets/config.json`. On start the
-  app moves the user's old folder to `pets.bak-<time>`, installs the new bundle and carries over
-  the user's placement, zoom, binding, server, choice of characters and per-character agent, offsets
+  app builds the new folder beside the user's (`pets.new-…`), carries over and swaps the two whole;
+  the old one stays as `pets.bak-<time>` (`installPets`, `carryOver`). What comes along: the user's placement, zoom, binding, server, choice of characters and per-character agent, offsets
   and text boxes; what was tuned to other pictures (`redrawn`) stays behind,
   and a character that no bundle has is the user's own and moves over whole
   (`carryOver` in `main.cjs`). Extend `carryOver` when you add a user-tunable field.

@@ -106,7 +106,7 @@
       }
     },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
       "textBox": {
         "x": 52,
         "y": 636,
@@ -115,13 +115,6 @@
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
-      },
-      "blink": {
-        "img": "normal-blink.png",
-        "x": 337,
-        "y": 439,
-        "w": 247,
-        "h": 58
       },
       "text": {
         "zh-TW": "連不到伺服器",

@@ -4,7 +4,7 @@
     "en": "Claude"
   },
   "size": {
-    "w": 894,
+    "w": 869,
     "h": 752
   },
   "scale": 1,
@@ -30,10 +30,10 @@
   ],
   "footer": "reset",
   "textBox": {
-    "x": 42,
-    "y": 592,
-    "w": 812,
-    "h": 116,
+    "x": 41,
+    "y": 598,
+    "w": 788,
+    "h": 112,
     "rotate": 0,
     "fontSize": 92,
     "color": "#4a3440"
@@ -42,29 +42,29 @@
     "normal": {
       "img": "normal.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
       },
       "blink": {
         "img": "normal-blink.png",
-        "x": 283,
-        "y": 352,
-        "w": 262,
-        "h": 67
+        "x": 275,
+        "y": 363,
+        "w": 254,
+        "h": 65
       }
     },
     "working": {
       "img": "working.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -81,10 +81,10 @@
     "pat": {
       "img": "pat.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -93,10 +93,10 @@
     "warning": {
       "img": "warning.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -105,32 +105,25 @@
     "critical": {
       "img": "critical.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
       }
     },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
       "textBox": {
-        "x": 42,
-        "y": 592,
-        "w": 812,
-        "h": 116,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
-      },
-      "blink": {
-        "img": "normal-blink.png",
-        "x": 283,
-        "y": 352,
-        "w": 262,
-        "h": 67
       },
       "text": {
         "zh-TW": "連不到伺服器",

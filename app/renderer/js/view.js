@@ -104,11 +104,12 @@ QP.View = class {
   placeAll(glide) {
     // Another picture may finish decoding before the last glide ends. Sample
     // the visible positions together, before writing any new sizes.
+    const at = glide && this.root.getBoundingClientRect?.() || { left: 0, top: 0 };   // in a browser the strip may stand anywhere
     const from = glide && this.lay ? this.lay.slots.map((slot, i) => {
       const frame = this.els[i].back;
       if (frame.glide?.playState !== 'running') return slot;
       const { left, top, width } = frame.getBoundingClientRect();
-      return { left, top, w: width };
+      return { left: left - at.left, top: top - at.top, w: width };
     }) : [];
     this.lay = QP.layout(this.cfg, this.els.map(e => e.size), this.room);
     this.root.style.width = this.lay.width + 'px';

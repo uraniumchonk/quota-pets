@@ -4,7 +4,7 @@
     "en": "Neon (Gemini)"
   },
   "size": {
-    "w": 860,
+    "w": 849,
     "h": 752
   },
   "scale": 1,
@@ -31,9 +31,9 @@
   "footer": "reset",
   "textBox": {
     "x": 100,
-    "y": 590,
+    "y": 592,
     "w": 652,
-    "h": 76,
+    "h": 74,
     "rotate": 0,
     "fontSize": 92,
     "color": "#4a3440"
@@ -43,9 +43,9 @@
       "img": "normal.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -62,9 +62,9 @@
       "img": "working.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -74,9 +74,9 @@
       "img": "pat.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -94,50 +94,36 @@
       "img": "critical.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
       }
     },
     "warning": {
-      "img": "normal.png",
+      "img": "warning.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
-      },
-      "blink": {
-        "img": "normal-blink.png",
-        "x": 177,
-        "y": 340,
-        "w": 212,
-        "h": 94
       }
     },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
       "textBox": {
         "x": 100,
-        "y": 590,
+        "y": 592,
         "w": 652,
-        "h": 76,
+        "h": 74,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
-      },
-      "blink": {
-        "img": "normal-blink.png",
-        "x": 177,
-        "y": 340,
-        "w": 212,
-        "h": 94
       },
       "text": {
         "zh-TW": "連不到伺服器",

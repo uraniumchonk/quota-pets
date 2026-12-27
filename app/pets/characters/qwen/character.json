@@ -4,7 +4,7 @@
     "en": "Qwen, the night shift at home"
   },
   "size": {
-    "w": 751,
+    "w": 752,
     "h": 752
   },
   "scale": 1,
@@ -75,6 +75,22 @@
         "color": "#4a3440"
       }
     },
+    "offline": {
+      "img": "offline.png",
+      "textBox": {
+        "x": 68,
+        "y": 520,
+        "w": 616,
+        "h": 178,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
+      "text": {
+        "zh-TW": "連不到伺服器",
+        "en": "Can't reach the server"
+      }
+    },
     "warning": {
       "img": "normal.png",
       "textBox": {
@@ -111,29 +127,6 @@
         "y": 245,
         "w": 193,
         "h": 73
-      }
-    },
-    "offline": {
-      "img": "normal.png",
-      "textBox": {
-        "x": 68,
-        "y": 520,
-        "w": 616,
-        "h": 178,
-        "rotate": 0,
-        "fontSize": 92,
-        "color": "#4a3440"
-      },
-      "blink": {
-        "img": "normal-blink.png",
-        "x": 268,
-        "y": 245,
-        "w": 193,
-        "h": 73
-      },
-      "text": {
-        "zh-TW": "連不到伺服器",
-        "en": "Can't reach the server"
       }
     }
   },
