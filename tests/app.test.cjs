@@ -279,3 +279,34 @@ test('during a captured drag the pointer can cross transparent pixels before bei
   listeners.pointerup({ type: 'pointerup' });
   assert.deepEqual(hits, [true, false]);
 });
+
+test('patting twice restarts the pose timer, and changing the cast cannot pat the replacement', () => {
+  const { app, timeouts } = pointing();
+  app.relayout = () => {};
+  app.cfg.chars[0].click = { pose: 'pat', ms: 1800, say: false };
+  app.react(0);
+  const first = [...timeouts.keys()][0];
+  app.react(0);
+  assert.equal(timeouts.has(first), false);
+  assert.equal(timeouts.size, 1);
+  app.setConfig({ ...app.cfg, chars: [app.cfg.chars[1]] });
+  assert.equal(timeouts.size, 0);
+  assert.equal(app.poseOf(0), 'normal');
+  assert.equal(app.ctxOf(0).clickedAgo, null);
+});
+
+test('removing pets during a press cancels it and keeps the selected character in range for adjustment', () => {
+  const { app, listeners, move, timeouts } = pointing();
+  app.relayout = () => {};
+  app.editor.sel = { i: 1, part: 'text' };
+  app.hitAt = () => ({ i: 1, part: 'img' });
+  let pats = 0;
+  app.react = () => pats++;
+  move();
+  listeners.pointerdown({ button: 0, target: {}, screenX: 0, screenY: 0 });
+  app.setConfig({ ...app.cfg, chars: [app.cfg.chars[1]] });
+  listeners.pointerup({ type: 'pointerup' });
+  assert.equal(pats, 0);
+  assert.deepEqual(app.editor.sel, { i: 0, part: 'text' });
+  assert.equal(timeouts.size, 0);
+});

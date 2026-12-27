@@ -8,6 +8,7 @@ class App {
     this.view = new QP.View(document.getElementById('rail'));
     this.editor = new QP.Editor(this);
     this.forcePose = {};      // index -> pose name (adjust-mode preview, click reactions)
+    this.pats = new Map();
     this.data = {};
   }
 
@@ -23,7 +24,7 @@ class App {
     host.on('data', d => { this.data = d; this.tick(); });
     host.on('toast', text => { const i = this.cfg.chars.length ? 0 : -1; if (i >= 0) this.view.say(i, text, 3); });
     host.on('editing', on => {
-      this.cancelPress?.(); this.peek(null);
+      this.cancelPress?.(); this.peek(null); this.clearPats();
       on ? this.editor.start() : this.editor.stop();
       this.over = false;
       this.relayout();
@@ -37,6 +38,21 @@ class App {
   }
 
   setConfig(cfg) {
+    // Presses, previews and hover timers refer to slots. A new occupant
+    // must not inherit a previous occupant's ten seconds awake.
+    const old = this.cfg?.chars, next = cfg.chars || [];
+    if (old && (old.length !== next.length || old.some((ch, i) => ch.id !== next[i].id))) {
+      this.cancelPress?.();
+      this.peek(null);
+      this.clearPats();
+      this.clickedAt = {};
+      this.forcePose = {};
+      const sel = this.editor.sel;
+      if (sel) {
+        const i = next.findIndex(ch => ch.id === old[sel.i]?.id);
+        this.editor.sel = i < 0 ? { i: 0, part: 'img' } : { ...sel, i };
+      }
+    }
     this.cfg = cfg;
     QP.strings = cfg.strings || QP.strings;
     QP.lang = cfg.langResolved || QP.lang;
@@ -101,8 +117,17 @@ class App {
     if (c.say !== false) this.say(i, c.pose);
     if (c.pose) {
       this.forcePose[i] = c.pose; this.tick();
-      setTimeout(() => { if (this.forcePose[i] === c.pose) { delete this.forcePose[i]; this.tick(); } }, c.ms || 1500);
+      clearTimeout(this.pats.get(i));
+      this.pats.set(i, setTimeout(() => {
+        this.pats.delete(i);
+        if (this.forcePose[i] === c.pose) { delete this.forcePose[i]; this.tick(); }
+      }, c.ms || 1500));
     }
+  }
+
+  clearPats() {
+    for (const timer of this.pats.values()) clearTimeout(timer);
+    this.pats.clear();
   }
 
   // The pointer rests on somebody small and asleep, without a sign: she tells her numbers.
