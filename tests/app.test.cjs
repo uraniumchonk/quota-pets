@@ -211,3 +211,71 @@ test('losing capture or blanking during a press ends the drag exactly once and n
   listeners.pointerup({ type: 'pointerup', pointerId: 1 });
   assert.deepEqual(sent, ['start', 'end', 'start', 'end']);
 });
+
+function pointing() {
+  const { sandbox, App } = bootApp(), listeners = {}, hits = [], timeouts = new Map(), frames = [];
+  sandbox.document.body = { classList: { add() {}, remove() {}, toggle() {} } };
+  sandbox.document.addEventListener = (name, fn) => { listeners[name] = fn; };
+  sandbox.atob = atob;
+  sandbox.host = { hit: x => hits.push(x), dragStart() {}, dragEnd() {} };
+  sandbox.setTimeout = (fn, ms) => { timeouts.set(fn, ms); return fn; };
+  sandbox.clearTimeout = fn => timeouts.delete(fn);
+  sandbox.clearInterval = sandbox.setInterval = () => {};
+  sandbox.requestAnimationFrame = fn => frames.push(fn);
+  const app = new App();
+  app.cfg = { chars: [{ id: 'a' }, { id: 'b' }], rail: { locked: false } };
+  app.view.build(app.cfg);
+  app.bindPointer();
+  const move = () => listeners.mousemove({ clientX: 8, clientY: 8 });
+  return { app, sandbox, listeners, move, hits, timeouts, frames };
+}
+
+test('a late alpha mask releases a stationary pointer on clear pixels without waiting for a mousemove', async () => {
+  const { app, sandbox, move, hits, timeouts } = pointing();
+  const frame = { dataset: { i: 0 }, closest: sel => sel === '.frame' ? frame : null,
+    classList: { contains: () => false }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) };
+  app.view.els[0].urls = { back: 'portrait.png' };
+  sandbox.document.elementsFromPoint = () => [frame];
+  sandbox.host.mask = async () => ({ w: 1, h: 1, alpha: 'AA==' });
+  move();
+  await new Promise(setImmediate);
+  assert.equal(hits.at(-1), false);
+  assert.equal(timeouts.size, 0, 'no hover on clear pixels');
+});
+
+test('a glide follows a resting cursor, releases it at the end and stops requesting frames', () => {
+  const { app, move, hits, timeouts, frames } = pointing();
+  const glide = { playState: 'running' };
+  app.view.els[0].back = { glide };
+  let at = { i: 0, part: 'img' };
+  app.hitAt = () => at;
+  move(); move();
+  assert.equal(frames.length, 1);
+  at = { i: 1, part: 'img' };
+  frames.shift()();
+  assert.equal(app.peekAt, 1);
+  assert.equal(timeouts.size, 1);
+  at = null;
+  glide.playState = 'finished';
+  frames.shift()();
+  assert.deepEqual(hits, [true, false]);
+  assert.equal(timeouts.size + frames.length, 0);
+  at = { i: 0, part: 'img' };
+  app.view.onGeometry();
+  assert.equal(hits.at(-1), true, 'a new pose under the pointer is clickable');
+  app.setShown(false);
+  assert.equal(timeouts.size, 0);
+  assert.equal(app.peekAt, null);
+});
+
+test('during a captured drag the pointer can cross transparent pixels before being released', () => {
+  const { app, listeners, move, hits } = pointing();
+  app.hitAt = () => ({ i: 0, part: 'img' });
+  move();
+  listeners.pointerdown({ button: 0, target: {}, screenX: 0, screenY: 0 });
+  listeners.pointermove({ screenX: 5, screenY: 0 });
+  listeners.mouseleave();
+  assert.deepEqual(hits, [true]);
+  listeners.pointerup({ type: 'pointerup' });
+  assert.deepEqual(hits, [true, false]);
+});

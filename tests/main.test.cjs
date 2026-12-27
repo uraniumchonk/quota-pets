@@ -678,3 +678,14 @@ test('an unchanged size report skips the native resize', async () => {
   stub.handlers.size({}, 800, 230);
   assert.equal(stub.calls.filter(c => c[0] === 'setBounds').length, 1);
 });
+
+test('on return to Terminal the strip gets the cursor even if the mouse did not move', async () => {
+  let want = false, hide;
+  const stub = await bootMain(tmpDir(), { shouldShow: () => want, setTimeout(fn) { hide = fn; } });
+  stub.window.getPosition = () => [573, 0];
+  stub.electron.screen.getCursorScreenPoint = () => ({ x: 605, y: 30 });
+  stub.onBind(); hide();
+  want = true; stub.onBind();
+  assert.deepEqual(last(stub, 'cursor'), { x: 32, y: 30 });
+  assert.equal(stub.calls.filter(c => c[0] === 'setBounds').length, 0);
+});

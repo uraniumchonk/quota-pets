@@ -347,14 +347,23 @@ function spot([w, h]) {
   const keep = y - b.y < 40 ? BUTTONS : 0;
   return { x, y, room: Math.round(r.anchor === 'free' || r.anchor === 'top-left' ? b.x + b.width - x - keep : b.width - 2 * keep) };
 }
+// A stationary mouse produces no move event when the strip comes back under it.
+function reportCursor() {
+  if (!shown || editing) return;
+  const p = screen.getCursorScreenPoint(), [x, y] = win.getPosition(), [w, h] = win.getSize();
+  const inside = p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
+  send('cursor', inside ? { x: p.x - x, y: p.y - y } : null);
+}
 function place(size) {
   if (drag) return dragTick(size);
   const [w, h] = size = size || win.getSize();
   const at = spot(size);
   const x = Math.round(at.x), y = Math.round(at.y);
   const [px, py] = win.getPosition(), [pw, ph] = win.getSize();
-  if (x !== px || y !== py || w !== pw || h !== ph)
+  if (x !== px || y !== py || w !== pw || h !== ph) {
     win.setBounds({ x, y, width: w, height: h });
+    reportCursor();
+  }
   if (at.room !== room) send('room', room = at.room);
 }
 
@@ -401,6 +410,7 @@ function setShown(on) {
   if (!on) dragEnd();
   if (!on && !editing) win.setIgnoreMouseEvents(true, { forward: true });
   send('shown', on);
+  if (on) reportCursor();
 }
 
 function applyVisibility() {
@@ -533,6 +543,7 @@ function setEditing(on) {
   if (on) win.focus();
   send('editing', on);
   if (!on) send('config', cfg);  // discard the renderer's draft, including when leaving from the tray
+  if (!on) reportCursor();
   if (binder) applyVisibility();
 }
 

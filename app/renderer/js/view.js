@@ -66,6 +66,7 @@ QP.View = class {
     const key = JSON.stringify([cfg.version, cfg.chars.map(ch => [ch.base, Object.values(ch.poses || {}).map(p => p && [p.img, p.front, p.blink && p.blink.img])])]);
     if (key === this.key) return;  // App.relayout places both reused and new frames
     this.key = key;
+    QP.masks = {};
     this.root.innerHTML = '';
 
     this.ledge = document.createElement('div');
@@ -124,6 +125,7 @@ QP.View = class {
       e.bubble.style.left = (sl.x + sl.w / 2) + 'px';
       e.bubble.style.top = (e.size ? Math.ceil(sl.top + sl.h) + 4 : this.lay.bubbleTop) + 'px';
     });
+    this.onGeometry?.();
   }
 
   // Her new picture is up. When it needs more or less room than the last one, the row closes or opens.
@@ -155,6 +157,7 @@ QP.View = class {
       e.pending = null;
       this.arrive(i, pose);
       this.paintText(i, pose, ctx);
+      this.onGeometry?.();
     });
   }
 
@@ -227,7 +230,10 @@ QP.View = class {
       const sl = this.lay.slots[i], half = b.offsetWidth / 2 + 2, end = this.room > 0 ? Math.min(this.lay.width, this.room) : this.lay.width;
       b.style.left = Math.max(half, Math.min(end - half, sl.x + sl.w / 2)) + 'px';
     }
-    clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), (sec || 5) * 1000);
+    clearTimeout(b._t);
+    const timer = b._t = setTimeout(() => b.classList.remove('show'), (sec || 5) * 1000);
+    // Leaving a sleeping pet can dismiss her numbers, never a later message.
+    return () => { if (b._t === timer) { clearTimeout(timer); b.classList.remove('show'); } };
   }
 };
 

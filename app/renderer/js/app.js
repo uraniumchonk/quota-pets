@@ -22,9 +22,15 @@ class App {
     host.on('config', c => this.setConfig(c));
     host.on('data', d => { this.data = d; this.tick(); });
     host.on('toast', text => { const i = this.cfg.chars.length ? 0 : -1; if (i >= 0) this.view.say(i, text, 3); });
-    host.on('editing', on => { this.cancelPress?.(); on ? this.editor.start() : this.editor.stop(); this.over = false; this.relayout(); });
+    host.on('editing', on => {
+      this.cancelPress?.(); this.peek(null);
+      on ? this.editor.start() : this.editor.stop();
+      this.over = false;
+      this.relayout();
+    });
     if (editing) { this.editor.start(); this.relayout(); }
     this.bindPointer();
+    host.on('cursor', this.setCursor);
     this.bindWheel();
     host.on('zoom', z => this.setZoom(z));
     host.on('room', px => { this.view.room = px; this.relayout(); });
@@ -103,11 +109,15 @@ class App {
   peek(i) {
     if (i === this.peekAt) return;
     this.peekAt = i;
-    if (this.peekWait) clearTimeout(this.peekWait);
-    if (i == null || QP.editing) return;
+    if (this.peekWait != null) clearTimeout(this.peekWait);
+    this.stopPeek?.();
+    this.stopPeek = null;
+    if (i == null || this.hidden || QP.editing) return;
     this.peekWait = setTimeout(() => {
+      this.peekWait = null;
+      if (this.hidden || QP.editing || i !== this.peekAt) return;
       const ch = this.cfg.chars[i], pose = ch && QP.resolvePose(ch, this.poseOf(i));
-      if (pose && pose.size && !pose.showQuota) this.view.say(i, QP.numbers(this.ctxOf(i), this.cfg.display), 3);
+      if (pose && pose.size && !pose.showQuota) this.stopPeek = this.view.say(i, QP.numbers(this.ctxOf(i), this.cfg.display), 3);
     }, 350);
   }
 
@@ -152,7 +162,16 @@ class App {
     const url = e.urls && e.urls[layer];
     if (!url) return false;
     const m = QP.masks[url];
-    if (m === undefined) { QP.masks[url] = null; host.mask(url).then(v => { QP.masks[url] = v ? decodeMask(v) : false; }); return true; }
+    if (m === undefined) {
+      const cache = QP.masks;
+      cache[url] = null;
+      host.mask(url).then(v => v ? decodeMask(v) : false).catch(() => false).then(mask => {
+        if (QP.masks !== cache) return;
+        cache[url] = mask;
+        this.refreshPointer?.();
+      });
+      return true;
+    }
     if (!m) return true;                 // no mask available: whole box counts
     const r = frame.getBoundingClientRect();
     const mx = Math.floor((x - r.left) / r.width * m.w), my = Math.floor((y - r.top) / r.height * m.h);
@@ -188,7 +207,7 @@ class App {
   setShown(on) {
     const resume = this.hidden && on;
     this.hidden = !on;
-    if (!on) this.cancelPress?.();
+    if (!on) { this.cancelPress?.(); this.peek(null); this.setCursor?.(null); }
     this.over = false;
     document.body.classList.toggle('qp-hidden', !on);
     if (!this.cfg) return;
@@ -205,14 +224,21 @@ class App {
   }
 
   bindPointer() {
-    let down = null;
+    let down = null, point = null, frame = null;
     this.over = false;
-    document.addEventListener('mousemove', e => {
-      const at = this.hidden ? null : this.hitAt(e.clientX, e.clientY), hit = !!at;
+    // Check again when the picture under a resting cursor changes. Only track
+    // individual animation frames during a glide, and only with a cursor inside.
+    const refresh = this.refreshPointer = this.view.onGeometry = () => {
+      if (this.hidden || QP.editing || down) return;
+      const at = point && this.hitAt(point.x, point.y), hit = !!at;
       if (hit !== this.over) { this.over = hit; host.hit(hit); }
       this.peek(at && at.part === 'img' ? at.i : null);
-    });
-    document.addEventListener('mouseleave', () => { this.over = false; host.hit(false); this.peek(null); });
+      if (point && frame == null && this.view.els.some(e => e.back?.glide?.playState === 'running'))
+        frame = requestAnimationFrame(() => { frame = null; refresh(); });
+    };
+    this.setCursor = p => { point = p; refresh(); };
+    document.addEventListener('mousemove', e => this.setCursor({ x: e.clientX, y: e.clientY }));
+    document.addEventListener('mouseleave', () => this.setCursor(null));
     document.addEventListener('contextmenu', e => { e.preventDefault(); host.menu(); });
 
     document.addEventListener('pointerdown', e => {
@@ -222,6 +248,7 @@ class App {
       if (!h && !QP.editing) return;
       const i = h ? h.i : this.editor.sel.i;
       const part = h ? h.part : 'all';
+      this.peek(null);
       down = { id: e.pointerId, x: e.screenX, y: e.screenY, i, part, moved: false, dragging: false };
       if (QP.editing) this.editor.select(i, part);
       e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
@@ -239,6 +266,7 @@ class App {
       if (down.dragging) { host.dragEnd(); document.body.classList.remove('dragging'); }
       else if (e.type === 'pointerup' && !down.moved && !QP.editing && down.i != null) this.react(down.i);
       down = null;
+      refresh();
     };
     document.addEventListener('pointerup', up);
     document.addEventListener('pointercancel', up);   // Windows took the pointer away: no pointerup comes
