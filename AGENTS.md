@@ -70,7 +70,8 @@ quota numbers onto it. Somebody asleep has no sign and a small picture of her ow
 - Changing bundled `pets/` content: raise `bundleVersion` in `app/pets/config.json`. On start the
   app moves the user's old folder to `pets.bak-<time>`, installs the new bundle and carries over
   the user's placement, zoom, binding, server, choice of characters and per-character agent, offsets
-  and text boxes; what was tuned to other pictures (`redrawn`) stays behind
+  and text boxes; what was tuned to other pictures (`redrawn`) stays behind,
+  and a character that no bundle has is the user's own and moves over whole
   (`carryOver` in `main.cjs`). Extend `carryOver` when you add a user-tunable field.
 - Pose pictures are cached per frame (`mediaEl` in `view.js`) and switched with the `off` class
   after `decode()`; the sign text waits for the picture. Do not go back to removing the old

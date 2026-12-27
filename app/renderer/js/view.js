@@ -51,7 +51,7 @@ QP.View = class {
   build(cfg) {
     this.cfg = cfg;
     // Same pictures as before (a save, a menu choice): keep them. New ones stay blank until decoded.
-    const key = JSON.stringify([cfg.version, cfg.chars.map(ch => [ch.base, Object.values(ch.poses || {}).map(p => p && [p.img, p.front])])]);
+    const key = JSON.stringify([cfg.version, cfg.chars.map(ch => [ch.base, Object.values(ch.poses || {}).map(p => p && [p.img, p.front, p.blink && p.blink.img])])]);
     if (key === this.key) return;  // App.relayout places both reused and new frames
     this.key = key;
     this.root.innerHTML = '';

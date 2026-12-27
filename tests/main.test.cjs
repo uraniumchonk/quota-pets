@@ -510,6 +510,24 @@ test('bundle upgrade: keeps the agent a character follows; a folder Windows will
   assert.equal(stub.handlers.init().cfg.chars.find(c => c.id === 'qwen').agent, 'my:agent');
 });
 
+test('bundle upgrade: a character the user made comes along, with her place on the strip', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const at = (...p) => path.join(dir, 'pets', 'characters', ...p);
+  for (const id of ['mimi', 'coco']) {
+    fs.mkdirSync(at(id));
+    fs.writeFileSync(at(id, 'normal.png'), id);
+    fs.writeFileSync(at(id, 'character.json'), JSON.stringify({ name: id, agent: 'my:' + id, size: { w: 10, h: 10 }, scale: 2, quota: [], rules: [{ pose: 'normal' }], poses: { normal: { img: 'normal.png' } } }));
+  }
+  setCfg(dir, c => { c.bundleVersion = 9; c.characters.push('mimi'); });
+  const cfg = (await bootMain(dir)).handlers.init().cfg;
+  assert.equal(cfg.bundleVersion, VERSION);
+  assert.deepEqual([cfg.characters.includes('mimi'), cfg.characters.includes('coco')], [true, false], 'who stood there stands there, the other one waits in the menu');
+  assert.ok(cfg.cast.includes('mimi') && cfg.cast.includes('coco'));
+  assert.deepEqual([cfg.chars.at(-1).agent, cfg.chars.at(-1).scale], ['my:mimi', 2]);
+  assert.equal(fs.readFileSync(at('coco', 'normal.png'), 'utf8'), 'coco');
+});
+
 test('who is on the strip: one leaves, comes back to her own place, and the last one cannot leave', async () => {
   const dir = tmpDir();
   let stub = await bootMain(dir);

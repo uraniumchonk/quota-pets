@@ -138,3 +138,17 @@ test('the numbers of somebody without a sign, in a few words', () => {
   assert.equal(QP.numbers(ctx, 'left'), `${ctx.rows[0].label} 65%　↻ 2h 0m`);
   assert.equal(QP.numbers({ rows: [], agentState: 'sleeping' }), QP.strings['state.sleeping']);
 });
+
+test('the picture with the eyes shut stands at its place, shows for a moment, and is gone with the pose it belongs to', () => {
+  const { app, e } = strip();
+  const v = app.view, seen = new Set(), later = [];
+  const lid = { style: {}, complete: true, hidden: false, classList: { add: c => seen.add(c), remove: c => seen.delete(c) } };
+  Object.assign(e, { lid, back: { append() {} } }); app.cfg.version = 5; app.cfg.chars[0].base = 'file:///pets/codex/';
+  v.lid(0, { img: 'normal-blink.png', x: 200, y: 300, w: 400, h: 100 }, 0.25);
+  assert.equal(lid.src, 'file:///pets/codex/normal-blink.png?v=5');
+  assert.deepEqual([lid.style.left, lid.style.top, lid.style.width, lid.style.height], ['50px', '75px', '100px', '25px']);
+  v.blink(0); assert.ok(seen.has('shut'));
+  seen.clear(); lid.complete = false; v.blink(0); assert.equal(seen.size, 0, 'a picture that is not there yet is not shown');
+  lid.complete = true; v.lid(0, null, 0.25); assert.equal(lid.hidden, true); v.blink(0); assert.equal(seen.size, 0, 'no eyes shut over another pose');
+  app.view.els = []; v.blink(3);
+});

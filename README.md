@@ -268,7 +268,8 @@ When a new build carries a higher `bundleVersion`, the old folder is renamed `pe
 new characters and pictures are installed, and your tuning is carried over: placement, row size and
 gap, zoom, lock, binding, server, language, used / left display, the used-up pose switch, who stands
 on the strip, plus each character's `agent`, position, size and text boxes. A text box is carried over
-only while its pose still uses the same picture file name. From version 10 or older all pictures are
+only while its pose still uses the same picture file name. Characters you made yourself move along
+with their folders. From version 10 or older all pictures are
 new, so only the place, the zoom and the settings of the app come along: heights, gaps and text boxes
 tuned to the old pictures would cut off the new ears.
 

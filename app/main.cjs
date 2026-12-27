@@ -87,11 +87,19 @@ function carryOver(bak) {
     if (k in oldTop) top[k] = oldTop[k];
   }
   if (top.bind && (oldTop.bundleVersion || 1) < 6) top.bind.hideDelaySec = 0.2;   // v5 waited 1.5 s
+  // Characters the user made: no bundle has them, so their folders move along, and who stood on the strip stands there again.
+  const theirs = path.join(bak, 'characters'), own = (fs.existsSync(theirs) ? fs.readdirSync(theirs) : []).filter(id => !fs.existsSync(path.join(PETS, 'characters', id)) && fs.existsSync(path.join(bak, 'characters', id, 'character.json')));
+  for (const id of own) copyDir(path.join(bak, 'characters', id), path.join(PETS, 'characters', id));
+  if (own.length) {
+    top.cast = [...(top.cast || top.characters), ...own];
+    top.characters = [...top.characters, ...own.filter(id => (oldTop.characters || []).includes(id) && !top.characters.includes(id))];
+  }
   writeJson(path.join(PETS, 'config.json'), top);
   for (const id of new Set([...(top.cast || []), ...(top.characters || [])])) {
     const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
+    if (own.includes(id)) continue;   // came over whole
     if (old.agent && !(redrawn && old.agent === 'cli:qwen')) ch.agent = old.agent;   // the old default; the new one knows it too
     if (redrawn) { writeJson(f, ch); continue; }
     if (old.offset) ch.offset = old.offset;
@@ -132,7 +140,7 @@ function loadConfig() {
     } catch (e) { console.error('character', id, e.message); }
   }
   // changes when a picture file changes, so the strip loads its pictures again only then
-  c.version = c.chars.flatMap(ch => Object.values(ch.poses || {}).flatMap(p => [p && p.img, p && p.front]).filter(Boolean).map(f => {
+  c.version = c.chars.flatMap(ch => Object.values(ch.poses || {}).flatMap(p => [p && p.img, p && p.front, p && p.blink && p.blink.img]).filter(Boolean).map(f => {
     const st = fs.statSync(path.join(PETS, 'characters', ch.id, f), { throwIfNoEntry: false });
     return st ? st.mtimeMs + st.size : 0;
   })).reduce((a, n) => (a * 31 + Math.round(n)) % 1e12, 7);
