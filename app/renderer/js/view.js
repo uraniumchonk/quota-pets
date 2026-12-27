@@ -147,6 +147,7 @@ QP.View = class {
       st.fontFamily = t.font || '';
       e.slot = slot;
       e.styledFor = pose.key;
+      this.lid(i, pose.blink, k);
     }
 
     // Installed characters already have the stock offline message as fixed text. Use it
@@ -168,6 +169,28 @@ QP.View = class {
     const long = t.w > LONG * t.h;
     e.inner.className = long ? 'tb-in line' : t.w > 3 * t.h && html.split('class="row"').length > 2 ? 'tb-in side' : 'tb-in';
     if (long) { e.inner.style.transform = ''; fitLine(e, t.h * k, Math.min(t.fontSize || 20, t.h * 0.86) * k); } else fit(e);
+  }
+
+  // The small picture with her eyes shut waits, invisible, at its place on the large one.
+  lid(i, b, k) {
+    const e = this.els[i];
+    if (!b) { if (e.lid) e.lid.hidden = true; return; }
+    if (!e.lid) {
+      e.lid = document.createElement('img');
+      e.lid.className = 'lid'; e.lid.draggable = false;
+      e.back.append(e.lid);
+    }
+    const url = this.cfg.chars[i].base + b.img + '?v=' + this.cfg.version, st = e.lid.style;
+    if (e.lidUrl !== url) e.lid.src = e.lidUrl = url;
+    st.left = b.x * k + 'px'; st.top = b.y * k + 'px'; st.width = b.w * k + 'px'; st.height = b.h * k + 'px';
+    e.lid.hidden = false;
+  }
+
+  blink(i) {
+    const e = this.els[i], lid = e && e.lid;
+    if (!lid || lid.hidden || !lid.complete) return;
+    lid.classList.add('shut');
+    setTimeout(() => lid.classList.remove('shut'), 130);
   }
 
   say(i, text, sec) {

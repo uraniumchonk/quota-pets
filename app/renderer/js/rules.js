@@ -44,6 +44,7 @@ QP.resolvePose = function (ch, name) {
     img: p.img || null,
     size: p.size || null,               // a picture with its own canvas, for example somebody small and asleep
     front: p.front || null,
+    blink: p.blink || null,             // { img, x, y, w, h }: the eyes shut, laid over the picture for a moment
     showQuota: p.showQuota !== false,
     text: p.text || null,
     textBox: Object.assign({}, ch.textBox, p.textBox || {}),

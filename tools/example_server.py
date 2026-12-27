@@ -18,15 +18,18 @@ HERE = Path(__file__).resolve().parent
 SAMPLE = {
     "quota.json": {"quota": {
         "claude": {"ok": True, "windows": [{"id": "5h", "used_pct": 12}, {"id": "7d", "used_pct": 40}]},
-        "claude2": {"ok": True, "windows": [{"id": "5h", "used_pct": 0}, {"id": "7d", "used_pct": 5}]},
         "codex": {"ok": True, "windows": [{"id": "7d", "used_pct": 30}]},
         "grok": {"ok": True, "windows": [{"id": "7d", "used_pct": 55}]},
+        "antigravity": {"ok": True, "windows": [{"id": "5h", "used_pct": 8}, {"id": "7d", "used_pct": 21}]},
+        "mistral": {"ok": True, "windows": [{"id": "vibe_month", "used_pct": 34}]},
     }},
     "agents.json": {"agents": [
         {"id": "cli:claude", "state": "working", "last_activity_age_sec": 5},
         {"id": "cli:codex", "state": "idle", "last_activity_age_sec": 600},
         {"id": "cli:grok", "state": "idle", "last_activity_age_sec": 120},
-        {"id": "cli:qwen", "state": "working", "last_activity_age_sec": 3, "doing": "Writing unit tests"},
+        {"id": "cli:antigravity", "state": "idle", "last_activity_age_sec": 300},
+        {"id": "cli:vibe", "state": "sleeping", "last_activity_age_sec": 9000},
+        {"id": "local:main", "state": "working", "last_activity_age_sec": 3, "doing": "2 running｜Qwen4 35B"},
     ]},
 }
 

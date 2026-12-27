@@ -7,8 +7,8 @@ full field reference with the same sections; change them together.
 ## What it is
 
 An Electron app for Windows: one transparent, frameless, always-on-top window at the top of the
-screen holding a row of characters. Each character picture contains a blank sheet of paper; the
-app writes quota numbers onto that paper. Data comes from an HTTP server (`server` in
+screen holding a row of characters. Each character picture contains an empty sign; the app writes
+quota numbers onto it. Somebody asleep has no sign and a small picture of her own. Data comes from an HTTP server (`server` in
 `pets/config.json`) or from the built-in demo (`"server": "demo"`).
 
 ## Repo map
@@ -44,24 +44,33 @@ app writes quota numbers onto that paper. Data comes from an HTTP server (`serve
 
 ## Units and layout
 
-- `textBox`, `ledge.y/height/overhang` and `size` are in image pixels of the character picture.
+- `textBox`, `blink`, `ledge.y/height/overhang` and `size` are in image pixels of the character picture.
 - `offset`, `gap`, `shiftY` are in screen pixels at 100 % zoom.
 - Layout multiplies image pixels by `rail.scale * character.scale * rail.zoom` and screen pixels
   by `rail.zoom`, then sets real pixel sizes. Do not reintroduce CSS `transform: scale()` on the
   rail or frames: animated layers keep their first raster scale and turn blurry after zooming.
+- A pose with a `size` of its own changes the room its character takes. The row moves only when the
+  new picture is up (`arrive` in `view.js`), and the window keeps the width of everybody awake, so it
+  does not have to be resized in the middle of a movement. `slide` scales a frame for 380 ms and ends
+  at scale 1.
+- `room` (main → renderer) is how far the strip may reach: to the edge of its screen, minus 140 px for
+  the buttons of a window while it stands at the top edge. `QP.layout` shrinks a longer row.
+- Nothing may animate for ever: the window stands on top all day, and an endless CSS animation makes
+  the machine draw it at full frame rate. Blinking is a timer (`scheduleBlink` in `app.js`).
 - The window sits at the top edge; negative `shiftY` or `offset.y` pushes heads off screen.
 
 ## Changing behaviour
 
 - New pose: add the picture, add `poses.<name>` in `character.json`, add a rule. A pose whose
-  paper sits elsewhere gets its own `textBox`.
+  sign sits elsewhere gets its own `textBox`.
 - New rule condition: one function in `QP.conditions` (`rules.js`), `(value, ctx) => boolean`.
   Add any new context field in `quota.js` (`QP.buildContext`) or `App.ctxOf` (`app.js`).
-- New character: new folder under `app/pets/characters/`, add its id to `characters` in
+- New character: new folder under `app/pets/characters/`, add its id to `cast` and `characters` in
   `config.json`.
 - Changing bundled `pets/` content: raise `bundleVersion` in `app/pets/config.json`. On start the
   app moves the user's old folder to `pets.bak-<time>`, installs the new bundle and carries over
-  the user's placement, zoom, binding, server and per-character agent, offsets and text boxes
+  the user's placement, zoom, binding, server, choice of characters and per-character agent, offsets
+  and text boxes; what was tuned to other pictures (`redrawn`) stays behind
   (`carryOver` in `main.cjs`). Extend `carryOver` when you add a user-tunable field.
 - Pose pictures are cached per frame (`mediaEl` in `view.js`) and switched with the `off` class
   after `decode()`; the sign text waits for the picture. Do not go back to removing the old
@@ -91,7 +100,7 @@ app writes quota numbers onto that paper. Data comes from an HTTP server (`serve
 - `npm test` (node only, no Electron): readings, rules, the renderer against broken payloads, the main process.
 - Syntax: `node --check` on each `.cjs` / `.js` file.
 - Browser preview with fake data: `cd app && python3 -m http.server 18777`, open
-  `http://127.0.0.1:18777/renderer/index.html` (`?state=warning|critical|sleep`, `?edit=1`, `?lang=en`).
+  `http://127.0.0.1:18777/renderer/index.html` (`?state=warning|critical|sleep`, `?awake=cli:claude,cli:codex`, `?room=823`, `?edit=1`, `?lang=en`).
   Force poses from the console: `QP.app.forcePose = {0: 'working'}; QP.app.tick()`.
 - Real Electron on Linux without a display: `npm install`, then
   `xvfb-run -a node_modules/.bin/electron --no-sandbox --user-data-dir=/tmp/qp app`.

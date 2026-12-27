@@ -120,6 +120,16 @@ class App {
     }, (a + Math.random() * (z - a)) * 1000);
   }
 
+  // Somebody blinks, each of them every five seconds or so. A timer and no endless animation:
+  // that would redraw a window that always stands on top, sixty times a second, for nothing.
+  scheduleBlink() {
+    const n = Math.max(1, this.cfg.chars.length);
+    this.blinker = setTimeout(() => {
+      if (!QP.editing) this.view.blink(Math.floor(Math.random() * n));
+      this.scheduleBlink();
+    }, (2500 + Math.random() * 5000) / n);
+  }
+
   save(lock) { host.save(this.cfg, { lock }); }  // main closes the editor on success
   cancelEdit() { host.edit(false); }
 
@@ -184,10 +194,12 @@ class App {
     // Keep receiving samples while blanked, then evaluate the latest one immediately.
     clearInterval(this.clock);
     clearTimeout(this.chatter);
+    clearTimeout(this.blinker);
     if (on) {
       if (resume) this.tick();
       this.clock = setInterval(() => this.tick(), 1000);
       this.scheduleChatter();
+      this.scheduleBlink();
     }
   }
 

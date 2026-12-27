@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Windows 桌面最上方的一排 Q 版小人，每隻抱著一張白紙，紙上寫自己家族（Claude、GPT／Codex、Grok）的訂閱額度；本地跑的 Qwen coder 則寫它的 agent 正在做什麼。agent 工作中、額度見底、閒置一段時間，小人都會換一張圖。
+Windows 桌面最上方的一排 Q 版小人，每隻趴在自己的牌子上，牌子寫著自己家族（Claude、Codex、Grok、Gemini、Mistral）的訂閱額度；家裡那顆本地模型的牌子寫它現在在跑什麼。工作中、快用完、用光、斷線，她們都是另一個樣子；半小時沒事就收起牌子縮成一小團睡覺，把位置讓給醒著的人。
 
 ![額度小人](docs/preview.png)
 
@@ -16,8 +16,10 @@ Windows 桌面最上方的一排 Q 版小人，每隻抱著一張白紙，紙上
 
 - 透明、永遠在最上層、不佔工作列。滑鼠在圖片透明處時，點擊會穿到後面的視窗。
 - 內建示範資料，裝好就會動；接上自己的伺服器就顯示真實數字。
-- 依規則換姿勢：工作中、額度見底、閒置、離線，也可以自己加。
-- 點小人會說話，偶爾也會自己冒一句。
+- 依規則換姿勢：工作中、快用完、用光、睡著、離線，也可以自己加。
+- 睡著的縮小，旁邊的人滑過來補位；整排比螢幕寬時自動縮到放得下，不會蓋住視窗右上角的按鈕。
+- 右鍵「誰站上去」勾選要看的人。
+- 點小人是摸摸頭，她會說話；偶爾也會自己冒一句，會眨眼睛。
 - 拖動整排（會吸附到上方中間或左上角）、Ctrl + 滾輪縮放，還有調整模式可以把每張圖和文字框對齊。
 - 可選的視窗綁定：只在指定的視窗在最前面時出現。
 - 介面有繁體中文和英文。
@@ -51,10 +53,12 @@ python3 tools/example_server.py 10026 0.0.0.0    # 開放給其他電腦連，�
 
 | 資料夾 | 角色 | 牌子 | `/api/quota` 的鍵 | `/api/agents` 的 id |
 |---|---|---|---|---|
-| `claude` | 橘髮 | 主 5h、主 7d、副 5h、副 7d | `claude`、`claude2` × `5h`、`7d` | `cli:claude` |
-| `codex` | 白龍 | 週 | `codex` × `7d` | `cli:codex` |
-| `grok` | 哥德雙馬尾 | 週 | `grok` × `7d` | `cli:grok` |
-| `qwen` | 紫髮 | agent 狀態和 `doing`（本地模型，沒有額度） | 無 | `cli:qwen` |
+| `claude` | 老c，橘貓，拿鉛筆記帳 | 5h（方案沒有就不佔位置）、週 | `claude` × `5h`、`7d` | `cli:claude` |
+| `codex` | 龍娘，白髮龍角，守著牌子 | 週 | `codex` × `7d` | `cli:codex` |
+| `grok` | 女王，躺在自己的詔書上 | 週 | `grok` × `7d` | `cli:grok` |
+| `neon` | 小霓，異色瞳，浮在半空 | 5h、週 | `antigravity` × `5h`、`7d` | `cli:antigravity` |
+| `vibe` | 小鯨，女僕，頭上住著小鯨魚 | 月 | `mistral` × `vibe_month` | `cli:vibe` |
+| `qwen` | 夜班的紫貓，桌上一盞小燈 | agent 狀態和 `doing`（本地模型，沒有額度） | 無 | `local:main`，沒有就 `cli:qwen` |
 
 只接 `/api/quota` 也能看額度。沒有提供閒置秒數時，預設規則會讓小人繼續舉牌。`/api/agents` 連續 3 個刷新週期讀不到時，舊任務會清空，工作狀態改為不明。
 
@@ -64,20 +68,21 @@ python3 tools/example_server.py 10026 0.0.0.0    # 開放給其他電腦連，�
 
 | 動作 | 效果 |
 |---|---|
-| 左鍵點小人 | 說一句話；閒置的小人會醒來 10 秒並顯示額度 |
+| 左鍵點小人 | 摸摸頭，說一句話；睡著的會醒來 10 秒並舉起牌子 |
+| 滑鼠停在睡著的小人上 | 小聲報她的數字 |
 | 拖小人 | 整排一起移動；放開時離「上方中間」或「左上角」48 px 內會吸附。預設是鎖定的，要先在右鍵選單取消「鎖定位置」 |
 | Ctrl + 滑鼠滾輪（在小人上） | 整排等比放大縮小，每格 5%（右鍵「大小」也能直接選 50%～150%） |
-| 右鍵（小人或系統匣） | 調整位置、鎖定位置、額度不足時顯示哭哭臉、大小、綁定視窗、語言、立即刷新、重新載入、開啟角色資料夾、開機自動啟動、開發者工具、結束 |
+| 右鍵（小人或系統匣） | 調整位置、鎖定位置、額度用光時癱在牌子上、大小、誰站上去、綁定視窗、語言、立即刷新、重新載入、開啟角色資料夾、開機自動啟動、開發者工具、結束 |
 
 ### 語言
 
 右鍵 →「語言」：跟著系統（預設；系統是中文就用繁中，其他用英文）、繁體中文、English。設定存在 `config.json` 的 `lang`（`auto`／`zh-TW`／`en`）。
 
-### 額度不足的哭哭臉
+### 用光的樣子
 
 倒數看的是四捨五入前用量最高的那一項。介於 0 和 1% 的數字寫成 `<1%`，介於 99 和 100% 的寫成 `>99%`。到重置時間後，那格先顯示 `—`，等伺服器送來新一期的數字。
 
-牌子上任何一項到 critical 門檻時，小人會換成哭哭臉。右鍵 →「額度不足時顯示哭哭臉」（預設開啟）可以關掉：關閉後照常用工作／警告／休息等姿勢，數字和警示顏色不變。選擇存在 `config.json` 的 `showQuotaEmptyPose`（缺省視為開啟），對四隻角色都生效。調整模式仍可手動預覽哭哭臉姿勢。
+牌子上任何一項剩不到 0.5% 時，小人會癱在牌子上（`critical`）；還有剩、但到了 critical 門檻，是冒汗的樣子（`warning`）。右鍵 →「額度用光時癱在牌子上」（預設開啟）可以關掉：關閉後照常用工作／警告／休息等姿勢，數字和警示顏色不變。選擇存在 `config.json` 的 `showQuotaEmptyPose`（缺省視為開啟），對每一隻都生效。調整模式仍可手動預覽這個姿勢。
 
 ### 綁定視窗（可選，右鍵 →「綁定視窗」）
 
@@ -123,27 +128,28 @@ pets/
   config.json                 全域：伺服器、刷新秒數、門檻、角色順序、整排位置、綁定
   characters/<id>/
     character.json            名字、額度列、姿勢、規則、文字框、台詞
-    normal.png                平常（抱著白紙）
-    01_working.png            agent 工作中（筆電＋白紙）
-    02_quota_empty.png        額度見底（哭，白紙）
-    03_idle.png               閒置（沒有白紙，不顯示額度）
+    normal.png                平常；normal-blink.png 是眨眼時蓋上去的那一小塊
+    working.png               agent 工作中
+    warning.png、critical.png 快用完、用光了
+    idle.png                  睡著（沒有牌子，圖比較小）
+    offline.png、pat.png      斷線、被摸頭
 ```
 
-每個姿勢用一整張圖，換姿勢就是換整張。要換圖，直接用同尺寸的圖覆蓋同名檔；要新增姿勢，就放新圖、在 `poses` 加一筆、在 `rules` 加一條。姿勢預設共用角色的 `textBox`；紙放在不同位置的圖可以有自己的文字框（`poses.<姿勢>.textBox`，`working` 和 `critical` 就是）。在調整模式按 `P` 切到那個姿勢再對位。
+每個姿勢用一整張圖，換姿勢就是換整張。要換圖，直接用同尺寸的圖覆蓋同名檔（圖上的牌子留白，字由程式寫）；要新增姿勢，就放新圖、在 `poses` 加一筆、在 `rules` 加一條。姿勢預設共用角色的 `textBox`；紙放在不同位置的圖可以有自己的文字框（`poses.<姿勢>.textBox`）。在調整模式按 `P` 切到那個姿勢再對位。
 
-圖片格式：png、gif、webp、apng 直接用；`.webm`、`.mp4` 會自動循環、靜音播放。同一隻的每張圖都用同一個尺寸（`size`）。另外有兩個預設沒用到的選用功能：姿勢可以加 `front`（疊在欄位前面的第二張圖），`rail.ledge.show` 設成 true 會出現一條共用的欄位。
+圖片格式：png、gif、webp、apng 直接用；`.webm`、`.mp4` 會自動循環、靜音播放。同一隻的每張圖都用同一個尺寸（`size`）；要小一點的，例如睡著，就在那個姿勢自己寫一個 `size`，整排會跟著讓位。另外有兩個預設沒用到的選用功能：姿勢可以加 `front`（疊在欄位前面的第二張圖），`rail.ledge.show` 設成 true 會出現一條共用的欄位。
 
-新增一隻：在 `characters/` 開一個新資料夾，放圖和 `character.json`（從現有的複製一份改），再把資料夾名稱加進 `config.json` 的 `characters`，排列順序就是左到右。
+新增一隻：在 `characters/` 開一個新資料夾，放圖和 `character.json`（從現有的複製一份改），再把資料夾名稱加進 `config.json` 的 `cast`（右鍵「誰站上去」會列出來）和 `characters`（現在站在上面的），排列順序就是左到右。
 
 ### 預設規則
 
 由上往下比對，第一條符合的決定姿勢。
 
 1. 連不到資料伺服器 → `offline`（保留上次數字並註明離線，沒數字時寫「連不到伺服器」）
-2. agent 不在工作、閒置 30 分鐘以上、10 秒內沒被點 → `idle`（不顯示額度）
-3. 任一項已用 ≥ 90% → `critical`（`02_quota_empty`）
-4. agent 工作中 → `working`（`01_working`）
-5. 任一項已用 ≥ 75% → `warning`（平常的圖）
+2. 閒置 30 分鐘以上，或 agent 自己說睡了、不在線上，而且 10 秒內沒被點 → `idle`（縮小，不顯示額度）
+3. 任一項剩不到 0.5% → `critical`
+4. agent 工作中 → `working`
+5. 任一項已用 ≥ 90% → `warning`
 6. 其他 → `normal`
 
 例：深夜改成閒置姿勢：
@@ -174,13 +180,13 @@ pets/
 | 欄位 | 說明 |
 |---|---|
 | `name` | 名字，顯示在調整模式 |
-| `size` | 圖片原始像素，例如 `{ "w": 1448, "h": 1086 }`；同一隻的每張圖都是這個尺寸 |
+| `size` | 圖片原始像素，例如 `{ "w": 988, "h": 752 }`；同一隻的每張圖都是這個尺寸，除非姿勢自己另寫 |
 | `scale`、`offset` | 這隻的大小倍率與位置（螢幕像素） |
-| `agent` | `/api/agents` 裡的 agent id，用來判斷工作中、閒置、睡著 |
-| `quota` | 牌子上列哪些額度：`provider` 是 `/api/quota` 裡的鍵，`window` 是額度週期的 id（`5h`、`7d`），`label` 是顯示文字。留空陣列就改顯示 agent 狀態 |
+| `agent` | `/api/agents` 裡的 agent id，用來判斷工作中、閒置、睡著；可以寫成清單，用伺服器認得的第一個 |
+| `quota` | 牌子上列哪些額度：`provider` 是 `/api/quota` 裡的鍵，`window` 是額度週期的 id（`5h`、`7d`），`label` 是顯示文字；`optional: true` 的那一行，方案沒有這個週期時不佔位置。留空陣列就改顯示 agent 狀態；`doing` 裡有「｜」時，前面那段是大字 |
 | `footer` | `reset` 顯示最緊那項的重置倒數；`state` 不顯示倒數 |
-| `textBox` | 文字框位置，用圖片像素：`x y w h rotate fontSize color`，可加 `font` |
-| `poses` | 姿勢表。每個姿勢：`img`、`front`、`showQuota`（false＝不顯示額度）、`text`（改顯示固定文字）、`textBox`（這個姿勢專用的位置） |
+| `textBox` | 文字框位置，用圖片像素：`x y w h rotate fontSize color`，可加 `font`。寬超過高的 4.5 倍就寫成一行，字盡量大 |
+| `poses` | 姿勢表。每個姿勢：`img`、`front`、`showQuota`（false＝不顯示額度）、`text`（改顯示固定文字）、`textBox`（這個姿勢專用的位置）、`size`（這張圖自己的尺寸）、`blink`（`img x y w h`，眨眼時蓋上去的一小塊） |
 | `rules` | 由上往下比對，第一條符合的決定姿勢 |
 | `click` | `say`：點了會說話；`pose`＋`ms`：點了暫時換成某個姿勢 |
 | `lines` | 各姿勢的台詞，點擊和隨機冒泡從這裡挑 |
@@ -200,10 +206,10 @@ pets/
 | `server` | `"demo"` 或資料伺服器的網址 |
 | `pollQuotaSec`、`pollAgentsSec` | 刷新秒數（60、20） |
 | `thresholds` | `warning`、`critical` 的門檻，以已用 % 計（75、90） |
-| `characters` | 角色資料夾，左到右 |
+| `cast`、`characters` | 所有的角色資料夾，左到右；`characters` 是現在站上去的（右鍵「誰站上去」） |
 | `display` | `used`（預設）數字和進度條是已用 %；`left` 改成剩餘 % |
 | `lang` | `auto`、`zh-TW` 或 `en` |
-| `showQuotaEmptyPose` | `true`（預設）：額度到 critical 時顯示哭哭臉；`false`：跳過哭哭臉，照常用工作／警告／休息等規則。右鍵選單可開關；缺省視為 `true` |
+| `showQuotaEmptyPose` | `true`（預設）：額度用光時癱在牌子上；`false`：跳過，照常用工作／警告／休息等規則。右鍵選單可開關；缺省視為 `true` |
 | `rail` | 整排的位置：`anchor`（`top-center`、`top-left` 或 `free`）、`x`、`y`、`shiftY`、`gap`、`scale`、`zoom`、`locked`、`ledge` |
 | `bubble` | 隨機冒泡：`enabled`、`autoSec`（兩句之間的秒數，最小與最大）、`showSec` |
 | `bind` | 綁定視窗，見上方 |
@@ -211,7 +217,7 @@ pets/
 
 ### 升級
 
-新版程式帶的 `bundleVersion` 比較大時，舊的 `pets` 會改名成 `pets.bak-<時間>` 保留，換上新版的角色與圖片，再把你調過的東西搬回來：位置、整排大小與間距、縮放、鎖定、綁定、伺服器、語言、已用／剩餘的顯示方式、額度不足哭哭臉開關，以及每隻對應的 agent、位置、大小和文字框。文字框只在那個姿勢用的圖檔名沒變時才會搬。
+新版程式帶的 `bundleVersion` 比較大時，舊的 `pets` 會改名成 `pets.bak-<時間>` 保留，換上新版的角色與圖片，再把你調過的東西搬回來：位置、整排大小與間距、縮放、鎖定、綁定、伺服器、語言、已用／剩餘的顯示方式、用光姿勢的開關、誰站上去，以及每隻對應的 agent、位置、大小和文字框。文字框只在那個姿勢用的圖檔名沒變時才會搬。從 10 版以前升上來時圖全部重畫過，所以只搬位置、縮放和程式的設定：照舊圖調的上下、間距和文字框會把新的耳朵切掉。
 
 ## 隱私
 
@@ -223,12 +229,12 @@ pets/
 ## 開發
 
 - `npm install && npm start`：用 Electron 在 Windows、Linux 或 macOS 上執行（綁定視窗只支援 Windows）。
-- 瀏覽器預覽（假資料）：`cd app && python3 -m http.server 18777`，打開 `http://127.0.0.1:18777/renderer/index.html`，可加 `?state=warning|critical|sleep`、`?edit=1`、`?lang=en`、`?offline=1`（斷線）或 `?noagents=1`（只接額度）。
+- 瀏覽器預覽（假資料）：`cd app && python3 -m http.server 18777`，打開 `http://127.0.0.1:18777/renderer/index.html`，可加 `?state=warning|critical|sleep`、`?awake=cli:claude,cli:codex`（只有這些在工作，其他都睡）、`?room=823`（到螢幕邊緣還有多寬）、`?edit=1`、`?lang=en`、`?offline=1`（斷線）或 `?noagents=1`（只接額度）。
 - `tools/package_win.sh`：用官方的 Electron Windows 版打包出 `dist/quota-pets-win-x64.zip`。需要 `curl`、`unzip`、`zip`；有 `wine` 和 `dist/rcedit-x64.exe` 時也會換上 exe 圖示。
 - 程式結構與慣例：[AGENTS.md](AGENTS.md)。
 
 ## 授權
 
 - 程式碼：MIT（[LICENSE](LICENSE)）。
-- 角色圖片（`app/pets/characters/**/*.png`）：CC BY-NC 4.0（[ART-LICENSE.md](ART-LICENSE.md)），用 OpenAI 的圖像模型產生。
-- 與 Anthropic、OpenAI、xAI、Alibaba 無關；角色是以各家模型為主題的同人創作。
+- 角色圖片（`app/pets/characters/**/*.png`）：CC BY-NC 4.0（[ART-LICENSE.md](ART-LICENSE.md)），用本機的 Qwen-Image 畫的。
+- 與 Anthropic、OpenAI、xAI、Google、Mistral、Alibaba 無關；角色是以各家模型為主題的同人創作。

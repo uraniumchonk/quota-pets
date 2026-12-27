@@ -51,7 +51,7 @@ plus 3600. In a live feed, use the provider's actual reset time.
 | `id` | Any string. A character's `agent` picks it. |
 | `state` | `working`, `idle`, `sleeping`, `offline` or `unknown`. Rules read it (`agentState`). |
 | `last_activity_age_sec` | Seconds since the agent last did something. Rules read it (`idleSecAtLeast`). |
-| `doing` | Optional text, shown on the sign of a character without quota rows. |
+| `doing` | Optional text, shown on the sign of a character without quota rows. With a `｜` in it (`"2 running｜Qwen4 35B"`), the part before it is the large line and the rest the small one. |
 
 This endpoint is optional. Without it every agent counts as `unknown`. A missing activity age
 does not satisfy `idleSecAtLeast`, so quota signs still work with just `/api/quota`. If reads fail
