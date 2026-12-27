@@ -224,3 +224,28 @@ test('a newly arrived pose immediately rescales its neighbours’ paper, type an
   show(1, 'normal');
   assert.deepEqual(geometry(), initial);
 });
+
+test('another decode during a glide starts at the visible frame and a zoom terminates both layers', () => {
+  const { v, show } = movingStrip(), e = v.els.at(-1);
+  const animations = [];
+  for (const frame of [e.back, e.front]) {
+    frame.getBoundingClientRect = () => ({ left: 620, top: 2, width: 130 });
+    frame.animate = frames => {
+      const a = { frames, playState: 'running', cancel() { this.playState = 'idle'; } };
+      animations.push(a);
+      return a;
+    };
+  }
+  show(1, 'idle');
+  assert.equal(animations.length, 2);
+  show(2, 'idle');
+  assert.equal(animations.length, 4);
+  for (const a of animations.slice(0, 2)) assert.equal(a.playState, 'idle');
+  for (const a of animations.slice(2)) {
+    assert.equal(a.frames[0].transform, 'translate(620px, 2px) scale(' + 130 / v.lay.slots.at(-1).w + ')');
+  }
+  v.cfg.rail.zoom = 0.5;
+  v.placeAll();
+  assert.ok(animations.every(a => a.playState === 'idle'));
+  assert.equal(e.back.style.transform, e.front.style.transform);
+});

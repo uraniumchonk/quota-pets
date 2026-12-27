@@ -101,7 +101,14 @@ QP.View = class {
   }
 
   placeAll(glide) {
-    const from = glide && this.lay ? this.lay.slots : [];
+    // Another picture may finish decoding before the last glide ends. Sample
+    // the visible positions together, before writing any new sizes.
+    const from = glide && this.lay ? this.lay.slots.map((slot, i) => {
+      const frame = this.els[i].back;
+      if (frame.glide?.playState !== 'running') return slot;
+      const { left, top, width } = frame.getBoundingClientRect();
+      return { left, top, w: width };
+    }) : [];
     this.lay = QP.layout(this.cfg, this.els.map(e => e.size), this.room);
     this.root.style.width = this.lay.width + 'px';
     this.root.style.height = this.lay.height + 'px';
@@ -109,9 +116,10 @@ QP.View = class {
     this.cfg.chars.forEach((ch, i) => {
       const sl = this.lay.slots[i], e = this.els[i];
       for (const f of [e.back, e.front]) {
+        f.glide?.cancel();
         f.style.width = sl.w + 'px'; f.style.height = sl.h + 'px';
         f.style.transform = `translate(${sl.left}px, ${sl.top}px)`;
-        if (from[i]) slide(f, from[i], sl);
+        f.glide = from[i] && slide(f, from[i], sl);
       }
       e.bubble.style.left = (sl.x + sl.w / 2) + 'px';
       e.bubble.style.top = (e.size ? Math.ceil(sl.top + sl.h) + 4 : this.lay.bubbleTop) + 'px';
@@ -225,9 +233,9 @@ QP.View = class {
 
 // From where she stood and how large she was to the new place, a little past it and back.
 function slide(f, from, to) {
-  if (!f.animate || (from.left === to.left && from.top === to.top && from.w === to.w)) return;
+  if (!f.animate || !to.w || (from.left === to.left && from.top === to.top && from.w === to.w)) return;
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  f.animate([{ transform: `translate(${from.left}px, ${from.top}px) scale(${from.w / to.w})` }, { transform: `translate(${to.left}px, ${to.top}px)` }],
+  return f.animate([{ transform: `translate(${from.left}px, ${from.top}px) scale(${from.w / to.w})` }, { transform: `translate(${to.left}px, ${to.top}px)` }],
     { duration: 380, easing: 'cubic-bezier(.3, 1.3, .5, 1)' });
 }
 
