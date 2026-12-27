@@ -43,7 +43,8 @@ body.dragging .frame { filter: drop-shadow(0 6px 6px rgba(0,0,0,.25)); }
 .tb-msg small { font-weight: 500; font-size: .65em; opacity: .7; white-space: nowrap; }
 
 .bubble { position: absolute; z-index: 5; transform: translateX(-50%); background: var(--bubble); color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 12px; padding: 3px 10px; font-size: 13px; font-weight: 700; white-space: nowrap;
+  border: 2px solid var(--ink); border-radius: 12px; padding: 3px 10px; font-size: 13px; font-weight: 700;
+  box-sizing: border-box; width: max-content; max-width: calc(100% - 4px); overflow-wrap: anywhere; line-height: 1.2;
   opacity: 0; transition: opacity .2s; pointer-events: none; }
 .bubble.show { opacity: 1; }
 .bubble::before { content: ""; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); border: 6px solid transparent; border-bottom-color: var(--ink); }

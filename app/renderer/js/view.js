@@ -122,7 +122,7 @@ QP.View = class {
         f.style.transform = `translate(${sl.left}px, ${sl.top}px)`;
         f.glide = from[i] && slide(f, from[i], sl);
       }
-      e.bubble.style.left = (sl.x + sl.w / 2) + 'px';
+      if (e.bubble.classList?.contains('show')) this.placeBubble(i);
       e.bubble.style.top = (e.size ? Math.ceil(sl.top + sl.h) + 4 : this.lay.bubbleTop) + 'px';
     });
     this.onGeometry?.();
@@ -223,13 +223,16 @@ QP.View = class {
     setTimeout(() => lid.classList.remove('shut'), 130);
   }
 
+  placeBubble(i) {
+    const b = this.els[i].bubble, sl = this.lay.slots[i], half = b.offsetWidth / 2 + 2;
+    b.style.left = Math.max(half, Math.min(this.lay.width - half, sl.left + sl.w / 2)) + 'px';
+  }
+
   say(i, text, sec) {
+    if (!this.els[i]) return;
     const b = this.els[i].bubble;
     b.textContent = text; b.classList.add('show');
-    if (this.lay && b.offsetWidth) {   // a long line at either end of the row stays on the screen
-      const sl = this.lay.slots[i], half = b.offsetWidth / 2 + 2, end = this.room > 0 ? Math.min(this.lay.width, this.room) : this.lay.width;
-      b.style.left = Math.max(half, Math.min(end - half, sl.x + sl.w / 2)) + 'px';
-    }
+    if (this.lay) this.placeBubble(i);
     clearTimeout(b._t);
     const timer = b._t = setTimeout(() => b.classList.remove('show'), (sec || 5) * 1000);
     // Leaving a sleeping pet can dismiss her numbers, never a later message.

@@ -260,3 +260,22 @@ test('an adjusted image follows the cursor at the fitted zoom, even when the men
   assert.ok(Math.abs(v.lay.slots[0].top - 12) < 0.01);
   assert.equal(v.cfg.rail.zoom, 0.7);
 });
+
+test('a bubble clamped at either edge stays inside the strip while neighbours wake up', () => {
+  const { v, show } = movingStrip();
+  for (const i of [0, v.els.length - 1]) {
+    const bubble = v.els[i].bubble;
+    bubble.offsetWidth = 240;
+    bubble.classList = { add() {}, remove() {}, contains: () => true };
+    v.say(i, 'Week 42%　↻ 2h 0m', 3);
+    const inside = () => {
+      const x = parseFloat(bubble.style.left);
+      assert.ok(x >= 122 && x <= v.lay.width - 122, 'bubble at ' + x);
+    };
+    inside();
+    show(1, 'idle');
+    inside();
+    show(1, 'normal');
+    inside();
+  }
+});
