@@ -21,15 +21,15 @@ function loadRenderer(files) {
 
 const QP = loadRenderer(['quota.js', 'rules.js']).QP;
 
-const IDS = ['claude', 'codex', 'grok', 'qwen'];
+const IDS = JSON.parse(fs.readFileSync(path.join(APP, 'pets', 'config.json'), 'utf8')).cast;
 const CHARS = IDS.map(id => JSON.parse(
   fs.readFileSync(path.join(APP, 'pets', 'characters', id, 'character.json'), 'utf8')));
 
-// A context where the character's quota is exhausted (worst row critical).
+// A context where the character's quota is used up.
 function criticalCtx(over = {}) {
   const base = {
     rows: [], worstRow: null,
-    severity: 'critical', minLeft: 1,
+    severity: 'critical', minLeft: 0,
     source: 'ok',
     agentState: 'working', agentDoing: 'task',
     idleSec: 5,
@@ -41,7 +41,7 @@ function criticalCtx(over = {}) {
 const ON = { showQuotaEmptyPose: true };
 const OFF = { showQuotaEmptyPose: false };
 
-test('default (no cfg): critical shows the crying face — old behaviour', () => {
+test('default (no cfg): used up shows the used-up pose', () => {
   for (const ch of CHARS) assert.equal(QP.pickPose(ch, criticalCtx()), 'critical');
 });
 
@@ -86,9 +86,19 @@ test('pickPose never mutates the context', () => {
   }
 });
 
-test('non-critical poses are untouched by the switch', () => {
+test('nearly out is not used up: she works on, and looks worried when she has nothing to do', () => {
+  for (const ch of CHARS) {
+    assert.equal(QP.pickPose(ch, criticalCtx({ minLeft: 3 })), 'working');
+    assert.equal(QP.pickPose(ch, criticalCtx({ minLeft: 3, agentState: 'idle', idleSec: 60 })), 'warning');
+    assert.equal(QP.pickPose(ch, criticalCtx({ minLeft: 0.6 })), 'working');
+    assert.equal(QP.pickPose(ch, criticalCtx({ minLeft: 0.4 })), 'critical', 'what the sign rounds to 100 % is empty');
+    assert.equal(QP.pickPose(ch, criticalCtx({ severity: 'warning', minLeft: 20, agentState: 'idle', idleSec: 60 })), 'normal');
+  }
+});
+
+test('the other poses are untouched by the switch', () => {
   const ch = CHARS[0];
-  const warn = criticalCtx({ severity: 'warning', minLeft: 20, agentState: 'unknown', idleSec: 100 });
+  const warn = criticalCtx({ minLeft: 6, agentState: 'unknown', idleSec: 100 });
   assert.equal(QP.pickPose(ch, warn), 'warning');
   assert.equal(QP.pickPose(ch, warn, OFF), 'warning');
   const calm = criticalCtx({ severity: 'normal', minLeft: 80 });
@@ -103,7 +113,7 @@ test('no matching rule: falls back to normal, switch off or on', () => {
 });
 
 test('the optional agents feed may be absent; only a known idle duration puts the sign away', () => {
-  const now = Date.now(), ch = CHARS[0], quota = { claude: { ok: true, windows: [{ id: '7d', used_pct: 99 }] } };
+  const now = Date.now(), ch = CHARS[0], quota = { claude: { ok: true, windows: [{ id: '7d', used_pct: 100 }] } };
   const state = (age, extra = {}) => QP.buildContext(ch, {
     quota, quotaAt: now, agentsAt: now,
     agents: [{ id: ch.agent, state: 'idle', last_activity_age_sec: age }], ...extra,

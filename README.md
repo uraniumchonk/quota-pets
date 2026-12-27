@@ -10,7 +10,7 @@ curls up small and leaves her room to those who are awake.
 
 ![quota-pets](docs/preview.png)
 
-On a real desktop, over Windows Terminal:
+On the desktop, over Windows Terminal (drawn, not photographed):
 
 ![quota-pets on a desktop](docs/screenshot.png)
 

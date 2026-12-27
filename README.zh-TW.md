@@ -6,7 +6,7 @@ Windows 桌面最上方的一排 Q 版小人，每隻趴在自己的牌子上，
 
 ![額度小人](docs/preview.png)
 
-實際放在桌面上（後面是 Windows Terminal）：
+放在桌面上的樣子（示意圖，後面是 Windows Terminal）：
 
 ![額度小人在桌面上](docs/screenshot.png)
 

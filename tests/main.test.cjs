@@ -160,7 +160,7 @@ test('restart: a saved false survives a relaunch', async () => {
   assert.equal(menuItem(stub2, 'menu.quotaEmptyPose').checked, false);
 });
 
-test('bundle upgrade carryOver: keeps a saved false and other tuning', async () => {
+test('bundle upgrade carryOver: keeps other tuning; the used-up pose, which now waits for an empty quota, is on again after the redraw, and stays off from then on', async () => {
   const dir = tmpDir();
   const pets = path.join(dir, 'pets');
   fs.cpSync(BUNDLED, pets, { recursive: true });
@@ -174,8 +174,14 @@ test('bundle upgrade carryOver: keeps a saved false and other tuning', async () 
   await bootMain(dir);
   const cfg = readCfg(dir);
   assert.equal(cfg.bundleVersion, VERSION);
-  assert.equal(cfg.showQuotaEmptyPose, false, 'user setting carried over');
+  assert.equal(cfg.showQuotaEmptyPose, true, 'the switch belonged to a face that cried from 90 % on');
   assert.equal(cfg.rail.x, 42, 'other tuning carried over');
+
+  setCfg(dir, c => { c.showQuotaEmptyPose = false; });    // from here on it is said about this pose
+  const newer = { readFileSync: (p, ...a) => (p === path.join(BUNDLED, 'config.json') ? JSON.stringify({ bundleVersion: VERSION + 1 }) : fs.readFileSync(p, ...a)) };
+  await bootMain(dir, { fs: newer });
+  assert.equal(fs.readdirSync(dir).filter(f => f.startsWith('pets.bak-')).length, 2, 'a second upgrade');
+  assert.equal(readCfg(dir).showQuotaEmptyPose, false);
 });
 
 test('window binding: hiding blanks the page and never hides or reshows the native window', async () => {
@@ -225,7 +231,7 @@ test('config.json with a byte order mark (Notepad, PowerShell) is read', async (
   await bootMain(dir);
   const f = path.join(dir, 'pets', 'config.json');
   fs.writeFileSync(f, '\uFEFF' + fs.readFileSync(f, 'utf8'));
-  assert.equal((await bootMain(dir)).handlers.init().cfg.bundleVersion, 10);
+  assert.equal((await bootMain(dir)).handlers.init().cfg.bundleVersion, VERSION);
 });
 
 test('a save that fails halfway (full disk) leaves the old config.json whole', async () => {
@@ -448,7 +454,7 @@ test('a save keeps the picture version, a replaced picture changes it', async ()
   await new Promise(r => setTimeout(r, 5));
   menuItem(stub, 'menu.lock').click({ checked: false });
   assert.equal(last(stub, 'config').version, first);
-  fs.appendFileSync(path.join(dir, 'pets', 'characters', 'codex', '03_idle.png'), 'x');
+  fs.appendFileSync(path.join(dir, 'pets', 'characters', 'codex', 'idle.png'), 'x');
   menuItem(stub, 'menu.reload').click();
   assert.notEqual(last(stub, 'config').version, first);
 });

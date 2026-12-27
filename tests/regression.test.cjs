@@ -167,14 +167,16 @@ test('offline uses the last known rows with a warning, preserving first run, cus
       const view = new QP.View(null);
       view.cfg = { chars: [ch] };
       view.lay = { slots: [{ s: 1 }] };
-      view.els = [{ tb: { style: {} }, inner: { style: {} } }];
+      view.els = [{ tb: { style: {} }, inner: { style: {} }, lid: { style: {} } }];
       const ctx = QP.buildContext(ch, sample, {}, now);
       const pose = QP.resolvePose(ch, QP.pickPose(ch, ctx));
       view.paintText(0, Object.assign(pose, override), ctx);
       return view.els[0].html;
     }
     const html = paint(claude, data);
-    assert.ok(html.includes('94%') && html.includes(QP.t('offlineFoot')));
+    assert.ok(html.includes('94%') && html.includes(QP.t('offlineShort')), 'one line: the short word for it');
+    const sheet = paint(claude, data, { textBox: { x: 0, y: 0, w: 400, h: 240 } });
+    assert.ok(sheet.includes('94%') && sheet.includes(QP.t('offlineFoot')), 'a sheet of paper has room for the sentence');
     assert.doesNotMatch(html, /resets in|後重置/);
     for (const ch of [claude, qwen]) {
       const message = QP.loc(ch.poses.offline.text);

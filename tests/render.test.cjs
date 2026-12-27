@@ -13,7 +13,7 @@ function strip() {
     Date: class extends Date { static now() { return now; } }, console,
     addEventListener() {}, setInterval(fn) { timer = fn; return 1; }, clearInterval() { timer = null; },
     setTimeout() {}, clearTimeout() {},
-    document: { getElementById() {}, body: { classList: { toggle() {} } } },
+    document: { getElementById() {}, body: { classList: { toggle() {} } }, createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }) },
   };
   env.window = env;
   vm.createContext(env);
@@ -31,9 +31,9 @@ function strip() {
   const row = { id: '7d', used_pct: 35, resets_at: now / 1000 + 7200 };
   app.data = { quotaAt: now, quota: { codex: { windows: [row] } },
     agentsAt: now, agents: [{ id: ch.agent, state: 'idle', last_activity_age_sec: 1 }] };
-  const style = new Proxy({}, { set(obj, key, value) { counts.style++; obj[key] = value; return true; } });
+  const style = new Proxy({}, { set(obj, key, value) { if (key !== 'fontSize') counts.style++; obj[key] = value; return true; } });
   const e = {
-    media: { back: ch.poses.normal.img, front: null },
+    media: { back: ch.poses.normal.img, front: null }, back: { append() {} },
     tb: { style, clientHeight: 60, clientWidth: 142 },
     inner: { style: {}, scrollHeight: 40, scrollWidth: 125, set innerHTML(v) { counts.html++; } },
   };
@@ -55,7 +55,8 @@ test('ten minutes on the same paper: the countdown changes, the text box stays p
   app.cfg.rail.zoom = 2;
   app.view.lay = QP.layout(app.cfg);
   app.tick();
-  assert.equal(e.tb.style.fontSize, 46 * 0.48 + 'px');
+  const box = QP.resolvePose(app.cfg.chars[0], 'normal').textBox;
+  assert.equal(e.tb.style.fontSize, Math.min(box.fontSize, box.h * 0.86) * 0.48 + 'px');
 });
 
 test('hidden strip keeps the latest data, skips clock and data repaints, catches up on show', () => {

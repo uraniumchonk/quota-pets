@@ -34,7 +34,7 @@ function bootApp() {
   return { sandbox, App: vm.runInContext('App', sandbox) };
 }
 
-const IDS = ['claude', 'codex', 'grok', 'qwen'];
+const IDS = JSON.parse(fs.readFileSync(path.join(APP, 'pets', 'config.json'), 'utf8')).cast;
 const CHARS = IDS.map(id => JSON.parse(
   fs.readFileSync(path.join(APP, 'pets', 'characters', id, 'character.json'), 'utf8')));
 
@@ -44,10 +44,10 @@ function allCriticalData() {
   const quota = {};
   for (const ch of CHARS)
     for (const item of ch.quota || [])
-      quota[item.provider] = { ok: true, windows: [{ id: item.window, used_pct: 99, resets_at: now / 1000 + 3600 }] };
+      quota[item.provider] = { ok: true, windows: [{ id: item.window, used_pct: 100, resets_at: now / 1000 + 3600 }] };
   return {
     quotaAt: now, agentsAt: now, error: null, quota,
-    agents: CHARS.filter(c => c.agent).map(c => ({ id: c.agent, state: 'working', last_activity_age_sec: 5, doing: 'task' })),
+    agents: CHARS.flatMap(c => c.agent || []).map(id => ({ id, state: 'working', last_activity_age_sec: 5, doing: 'task' })),
   };
 }
 
@@ -73,7 +73,7 @@ test('poseOf: switch on (and missing) shows the crying face automatically', () =
   assert.equal(makeApp({}).poseOf(0), 'critical');
 });
 
-test('tick: paints the working pose for all four characters when the switch is off', () => {
+test('tick: paints the working pose for every character when the switch is off', () => {
   const app = makeApp({ showQuotaEmptyPose: false });
   const painted = [];
   app.view.paint = (i, pose) => painted.push(pose.key);
@@ -82,7 +82,7 @@ test('tick: paints the working pose for all four characters when the switch is o
   assert.deepEqual(app.view.els.map(e => e.lastPose), CHARS.map(() => 'working'));
 });
 
-test('tick: paints the crying face for every character with a critical row when the switch is on', () => {
+test('tick: paints the used-up pose for every character with an empty row when the switch is on', () => {
   const app = makeApp({ showQuotaEmptyPose: true });
   const painted = [];
   app.view.paint = (i, pose) => painted.push(pose.key);

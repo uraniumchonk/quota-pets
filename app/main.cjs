@@ -82,7 +82,8 @@ function carryOver(bak) {
     const here = oldTop.characters.filter(id => fs.existsSync(path.join(PETS, 'characters', id, 'character.json')));
     if (here.length) top.characters = here;
   }
-  for (const k of ['bind', 'display', 'server', 'lang', 'showQuotaEmptyPose']) {
+  // The used-up pose used to cry from 90 % on; since v11 it waits until nothing is left. An old "off" was said to the other one.
+  for (const k of ['bind', 'display', 'server', 'lang', ...(redrawn ? [] : ['showQuotaEmptyPose'])]) {
     if (k === 'bind' && (oldTop.bundleVersion || 1) < 5) continue;   // v4 shipped an example binding
     if (k in oldTop) top[k] = oldTop[k];
   }
@@ -212,9 +213,10 @@ function reload({ onlyIfChanged } = {}) {
 function demoData() {
   const now = Date.now(), t = Math.floor(now / 15000) % 4;
   const used = [[20, 35, 10, 5, 25, 15, 12, 8, 30], [60, 80, 40, 30, 78, 60, 45, 92, 55], [97, 99, 70, 50, 93, 100, 60, 100, 96], [30, 45, 12, 8, 20, 40, 5, 12, 34]][t];
-  const agents = ['cli:claude', 'cli:codex', 'cli:grok', 'cli:antigravity', 'cli:vibe', 'local:main'];
-  const awake = ['101011 1', '1100110 ', '11111100', ' 1   1  '][t];   // 1 at work, 0 awake, blank asleep
-  const state = agents.map((_, i) => ({ 1: 'working', 0: 'idle' }[awake[i]] || 'sleeping'));
+  const family = ['cli:claude', 'cli:codex', 'cli:grok', 'cli:antigravity', 'cli:vibe', 'local:main'];
+  const agents = [...new Set([...family, ...cfg.chars.flatMap(ch => ch.agent || [])])];   // characters the user made play along
+  const awake = ['101011', '110011', '111111', ' 1   1'][t];   // 1 at work, 0 awake, blank asleep
+  const state = agents.map((_, i) => ({ 1: 'working', 0: 'idle' }[awake[i % 6]] || 'sleeping'));
   const age = s => ({ working: 5, idle: 300 }[s] || 9000);
   const win = (id, u, h) => ({ id, used_pct: u, resets_at: now / 1000 + h * 3600 });
   return {
