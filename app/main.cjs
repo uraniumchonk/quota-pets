@@ -99,10 +99,6 @@ function carryOver(bak, dest) {
   // screen, so of an older copy only the place, the zoom and the settings of the app come along.
   const redrawn = (oldTop.bundleVersion || 1) < 11;
   for (const k of ['anchor', 'x', 'y', 'display', 'zoom', 'locked', ...(redrawn ? [] : ['shiftY', 'gap', 'scale'])]) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
-  if (!redrawn && Array.isArray(oldTop.characters)) {   // who stands on the strip was chosen in the menu
-    const here = oldTop.characters.filter(id => fs.existsSync(path.join(dest, 'characters', id, 'character.json')));
-    if (here.length) top.characters = here;
-  }
   // The used-up pose used to cry from 90 % on; since v11 it waits until nothing is left. An old "off" was said to the other one.
   for (const k of ['bind', 'display', 'server', 'lang', ...(redrawn ? [] : ['showQuotaEmptyPose'])]) {
     if (k === 'bind' && (oldTop.bundleVersion || 1) < 5) continue;   // v4 shipped an example binding
@@ -112,17 +108,20 @@ function carryOver(bak, dest) {
   // Characters the user made: no bundle has them, so their folders move along, and who stood on the strip stands there again.
   const theirs = path.join(bak, 'characters'), own = (fs.existsSync(theirs) ? fs.readdirSync(theirs) : []).filter(id => !fs.existsSync(path.join(dest, 'characters', id)) && fs.existsSync(path.join(bak, 'characters', id, 'character.json')));
   for (const id of own) copyDir(path.join(bak, 'characters', id), path.join(dest, 'characters', id));
-  if (own.length) {
-    top.cast = [...(top.cast || top.characters), ...own];
-    top.characters = [...top.characters, ...own.filter(id => (oldTop.characters || []).includes(id) && !top.characters.includes(id))];
+  if (own.length) top.cast = [...new Set([...(top.cast || top.characters), ...own])];
+  if (Array.isArray(oldTop.characters)) {
+    // Restore the selection after copying custom folders. It may contain only custom pets.
+    const here = oldTop.characters.filter(id => fs.existsSync(path.join(dest, 'characters', id, 'character.json')));
+    if (redrawn) top.characters.push(...here.filter(id => own.includes(id) && !top.characters.includes(id)));
+    else if (here.length) top.characters = here;
   }
   writeJson(path.join(dest, 'config.json'), top);
   for (const id of new Set([...(top.cast || []), ...(top.characters || [])])) {
+    if (own.includes(id)) continue;   // copied verbatim, including unfinished drafts
     const f = path.join(dest, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
-    if (own.includes(id)) continue;   // came over whole
-    if (old.agent && !(redrawn && old.agent === 'cli:qwen')) ch.agent = old.agent;   // the old default; the new one knows it too
+    if (old.agent && !(redrawn && id === 'qwen' && old.agent === 'cli:qwen')) ch.agent = old.agent;
     if (redrawn) { writeJson(f, ch); continue; }
     if (old.offset) ch.offset = old.offset;
     if (old.scale) ch.scale = old.scale;

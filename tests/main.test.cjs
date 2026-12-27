@@ -689,3 +689,41 @@ test('on return to Terminal the strip gets the cursor even if the mouse did not 
   assert.deepEqual(last(stub, 'cursor'), { x: 32, y: 30 });
   assert.equal(stub.calls.filter(c => c[0] === 'setBounds').length, 0);
 });
+
+test('the v10 default agent exception applies only to Qwen', async () => {
+  const { dir, pets } = await oldDesktop();
+  const f = path.join(pets, 'characters', 'codex', 'character.json');
+  const edit = JSON.parse(fs.readFileSync(f));
+  edit.agent = 'cli:qwen';
+  fs.writeFileSync(f, JSON.stringify(edit));
+  const q = path.join(pets, 'characters', 'qwen', 'character.json');
+  fs.writeFileSync(q, JSON.stringify({ ...JSON.parse(fs.readFileSync(q)), agent: 'cli:qwen' }));
+  const first = (await bootMain(dir, { fetch: homeServer })).handlers.init().cfg;
+  assert.equal(first.chars.find(c => c.id === 'codex').agent, 'cli:qwen');
+  assert.deepEqual([...first.chars.find(c => c.id === 'qwen').agent], ['local:main', 'cli:qwen']);
+});
+
+test('a later bundle keeps an all-custom selection', async () => {
+  const { dir } = await oldDesktop();
+  await bootMain(dir, { fetch: homeServer });
+  setCfg(dir, c => { c.characters = ['mine']; });
+  const fsNew = { readFileSync(p, ...args) {
+    const text = fs.readFileSync(p, ...args);
+    if (p !== path.join(BUNDLED, 'config.json')) return text;
+    return JSON.stringify({ ...JSON.parse(text), bundleVersion: VERSION + 1 });
+  } };
+  const next = (await bootMain(dir, { fs: fsNew, fetch: homeServer })).handlers.init().cfg;
+  assert.deepEqual([...next.characters], ['mine']);
+  assert.equal(next.chars[0].name, 'Mine');
+});
+
+test('an unfinished user character in the menu comes along verbatim without blocking the upgrade', async () => {
+  const { dir, pets } = await oldDesktop();
+  const folder = path.join(pets, 'characters', 'unfinished');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'character.json'), '{');
+  const cfg = (await bootMain(dir, { fetch: homeServer })).handlers.init().cfg;
+  assert.equal(cfg.bundleVersion, VERSION);
+  assert.equal(fs.readFileSync(path.join(folder, 'character.json'), 'utf8'), '{');
+  assert.deepEqual([...cfg.chars.find(c => c.id === 'qwen').agent], ['local:main', 'cli:qwen']);
+});
