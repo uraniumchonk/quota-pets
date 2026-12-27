@@ -25,6 +25,17 @@ body.dragging .frame { filter: drop-shadow(0 6px 6px rgba(0,0,0,.25)); }
 .row em { font-style: normal; font-family: var(--num); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
 .bar { height: .42em; border-radius: 1em; background: rgba(47,42,69,.14); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 1em; }
+.tb-in.side { display: grid; grid-template-columns: 1fr 1fr; column-gap: .7em; }
+.tb-in.side .foot { grid-column: 1 / -1; }
+.tb-in.side .row { gap: .25em; }
+.tb-in.side .row em { min-width: 2.2em; }
+.tb-in.line { flex-direction: row; align-items: center; justify-content: center; gap: .55em; }
+.tb-in.line .row { flex: 1 1 0; grid-template-columns: auto minmax(1.3em, 1fr) auto; gap: .3em; line-height: 1; }
+.tb-in.line .row em { min-width: 0; }
+.tb-in.line .row + .row { border-left: .07em solid rgba(74, 52, 64, .22); padding-left: .5em; }
+.tb-in.line .bar { height: .46em; }
+.tb-in.line > small { font-size: .56em; font-weight: 600; opacity: .72; white-space: nowrap; }
+.tb-in.line .tb-msg { flex-direction: row; align-items: baseline; gap: .5em; line-height: 1; white-space: nowrap; }
 .foot { font-size: .7em; text-align: center; opacity: .7; white-space: nowrap; }
 .tb-msg { display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 900; gap: .2em; }
 .tb-msg small { font-weight: 500; font-size: .65em; opacity: .7; }

@@ -12,8 +12,9 @@ class App {
   }
 
   async boot() {
-    const { cfg, data, editing, shown } = await host.init();
+    const { cfg, data, editing, shown, room } = await host.init();
     this.data = data || {};
+    this.view.room = room;
     this.hidden = shown === false;
     this.setConfig(cfg);
     this.setShown(!this.hidden);
@@ -26,6 +27,7 @@ class App {
     this.bindPointer();
     this.bindWheel();
     host.on('zoom', z => this.setZoom(z));
+    host.on('room', px => { this.view.room = px; this.relayout(); });
   }
 
   setConfig(cfg) {
@@ -95,6 +97,18 @@ class App {
       this.forcePose[i] = c.pose; this.tick();
       setTimeout(() => { if (this.forcePose[i] === c.pose) { delete this.forcePose[i]; this.tick(); } }, c.ms || 1500);
     }
+  }
+
+  // The pointer rests on somebody small and asleep, without a sign: she tells her numbers.
+  peek(i) {
+    if (i === this.peekAt) return;
+    this.peekAt = i;
+    if (this.peekWait) clearTimeout(this.peekWait);
+    if (i == null || QP.editing) return;
+    this.peekWait = setTimeout(() => {
+      const ch = this.cfg.chars[i], pose = ch && QP.resolvePose(ch, this.poseOf(i));
+      if (pose && pose.size && !pose.showQuota) this.view.say(i, QP.numbers(this.ctxOf(i), this.cfg.display), 3);
+    }, 350);
   }
 
   scheduleChatter() {
@@ -181,10 +195,11 @@ class App {
     let down = null;
     this.over = false;
     document.addEventListener('mousemove', e => {
-      const hit = !this.hidden && !!this.hitAt(e.clientX, e.clientY);
+      const at = this.hidden ? null : this.hitAt(e.clientX, e.clientY), hit = !!at;
       if (hit !== this.over) { this.over = hit; host.hit(hit); }
+      this.peek(at && at.part === 'img' ? at.i : null);
     });
-    document.addEventListener('mouseleave', () => { this.over = false; host.hit(false); });
+    document.addEventListener('mouseleave', () => { this.over = false; host.hit(false); this.peek(null); });
     document.addEventListener('contextmenu', e => { e.preventDefault(); host.menu(); });
 
     document.addEventListener('pointerdown', e => {

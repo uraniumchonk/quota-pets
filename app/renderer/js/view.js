@@ -6,6 +6,7 @@
 window.QP = window.QP || {};
 
 const BUBBLE_SPACE = 64;
+const LONG = 4.5;   // a text box this many times as wide as it is high is one line
 const SEV_COLOR = { normal: 'var(--ok)', warning: 'var(--warn)', critical: 'var(--crit)' };
 
 // Ledge numbers are stored in image pixels (like textBox) and scaled with the rail.
@@ -14,23 +15,34 @@ QP.ledgePx = function (r) {
   return { show: !!L.show, img: L.img, color: L.color, edge: L.edge, y: (L.y || 0) * k, height: (L.height || 0) * k, overhang: (L.overhang || 0) * k };
 };
 
-QP.layout = function (cfg) {
-  const r = cfg.rail, z = r.zoom || 1;
+// sizes: the canvas of the pose each one shows now, where it has its own ("size" in the pose).
+//   Somebody asleep without a sign takes little room and the others move up. The window stays as
+//   large as everybody awake needs, so that nothing is cut off while they move.
+// room: px from the left edge of the strip to the edge of the screen. A longer row gets smaller.
+QP.layout = function (cfg, sizes, room) {
+  const r = cfg.rail, zoom = r.zoom || 1, chars = cfg.chars, own = sizes || [];
   const L = QP.ledgePx(r);
   const pad = Math.max(0, L.show ? L.overhang : 0) + 4;
+  const long = list => list.reduce((sum, ch, i) => sum + (own[i] || ch.size).w * r.scale * (ch.scale || 1), 0) + (r.gap || 0) * (list.length - 1);
+  const z = room > 0 && chars.length ? Math.min(zoom, Math.max(0.3, (room - 2 * pad) / Math.max(1, long(chars)))) : zoom;
   const gap = (r.gap || 0) * z, shiftY = (r.shiftY || 0) * z;
-  let x = pad, bottom = 0;
-  const slots = cfg.chars.map(ch => {
-    const s = r.scale * (ch.scale || 1) * z;
-    const w = ch.size.w * s, h = ch.size.h * s;
+  let x = pad, bottom = 0, all = 2 * pad + gap * (chars.length - 1);
+  const slots = chars.map((ch, i) => {
+    const s = r.scale * (ch.scale || 1) * z, size = own[i] || ch.size;
+    const w = size.w * s, h = size.h * s;
     const slot = { x, w, h, s, left: x + (ch.offset.x || 0) * z, top: (ch.offset.y || 0) * z + shiftY };
-    bottom = Math.max(bottom, slot.top + h);
+    bottom = Math.max(bottom, (ch.offset.y || 0) * z + shiftY + ch.size.h * s);
+    all += Math.max(w, ch.size.w * s);
     x += w + gap;
     return slot;
   });
-  const contentW = x - gap + pad;
+  let width = x - gap + pad;
+  if (all > width) {
+    if (r.anchor && r.anchor !== 'free' && r.anchor !== 'top-left') for (const slot of slots) { slot.x += (all - width) / 2; slot.left += (all - width) / 2; }
+    width = all;
+  }
   if (L.show) bottom = Math.max(bottom, L.y + shiftY + L.height);
-  return { slots, pad, width: Math.ceil(contentW), height: Math.ceil(Math.max(bottom, 1) + BUBBLE_SPACE), bubbleTop: Math.ceil(bottom) + 4 };
+  return { slots, pad, z, width: Math.ceil(width - 1e-6), height: Math.ceil(Math.max(bottom, 1) + BUBBLE_SPACE), bubbleTop: Math.ceil(bottom) + 4 };
 };
 
 QP.View = class {
@@ -76,8 +88,9 @@ QP.View = class {
     s.borderColor = L.img ? 'transparent' : L.edge;
   }
 
-  placeAll() {
-    this.lay = QP.layout(this.cfg);
+  placeAll(glide) {
+    const from = glide && this.lay ? this.lay.slots : [];
+    this.lay = QP.layout(this.cfg, this.els.map(e => e.size), this.room);
     this.root.style.width = this.lay.width + 'px';
     this.root.style.height = this.lay.height + 'px';
     this.placeLedge();
@@ -86,10 +99,19 @@ QP.View = class {
       for (const f of [e.back, e.front]) {
         f.style.width = sl.w + 'px'; f.style.height = sl.h + 'px';
         f.style.transform = `translate(${sl.left}px, ${sl.top}px)`;
+        if (from[i]) slide(f, from[i], sl);
       }
       e.bubble.style.left = (sl.x + sl.w / 2) + 'px';
-      e.bubble.style.top = this.lay.bubbleTop + 'px';
+      e.bubble.style.top = (e.size ? Math.ceil(sl.top + sl.h) + 4 : this.lay.bubbleTop) + 'px';
     });
+  }
+
+  // Her new picture is up. When it needs more or less room than the last one, the row closes or opens.
+  arrive(i, pose) {
+    const e = this.els[i], a = e.size, b = pose.size;
+    if (a === b || (!a && !b) || (a && b && a.w === b.w && a.h === b.h)) return;
+    e.size = b;
+    this.placeAll(true);
   }
 
   // pose: from QP.resolvePose; ctx: from QP.buildContext
@@ -99,12 +121,13 @@ QP.View = class {
     const ch = this.cfg.chars[i], e = this.els[i];
     const wait = [setMedia(e, 'back', ch.base, pose.img, this.cfg.version), setMedia(e, 'front', ch.base, pose.front, this.cfg.version)].filter(Boolean);
     const seq = e.paintSeq = (e.paintSeq || 0) + 1;
-    if (!wait.length && !e.pending) { this.paintText(i, pose, ctx); return; }
+    if (!wait.length && !e.pending) { this.arrive(i, pose); this.paintText(i, pose, ctx); return; }
     if (wait.length) e.pending = Promise.all(wait);
     // only the latest paint call draws the text once the pictures are up
     e.pending.then(() => {
       if (e !== this.els[i] || e.paintSeq !== seq) return;
       e.pending = null;
+      this.arrive(i, pose);
       this.paintText(i, pose, ctx);
     });
   }
@@ -132,7 +155,7 @@ QP.View = class {
         ctx.worstRow && QP.loc(pose.text) === QP.t('offlineMessage')) {
       pose = { ...pose, text: null };
     }
-    const html = pose.text ? `<div class="tb-msg">${esc(QP.loc(pose.text))}</div>` : pose.showQuota ? signHtml(ch, ctx, this.cfg.display) : '';
+    const html = pose.text ? `<div class="tb-msg">${esc(QP.loc(pose.text))}</div>` : pose.showQuota ? signHtml(ch, ctx, this.cfg.display, t.w > LONG * t.h) : '';
     const hidden = !html && !QP.editing;
     if (e.tb.hidden !== hidden) e.tb.hidden = hidden;
     if (!moved && html === e.html) return;
@@ -140,15 +163,31 @@ QP.View = class {
     if (html === e.html && box === e.box) return;
     if (html !== e.html) e.inner.innerHTML = e.html = html;
     e.box = box;
-    fit(e);
+    // A long low sign has its room beside a line, not below it: everything stands on one line.
+    // On a sign half as long, two rows stand side by side above the small print.
+    const long = t.w > LONG * t.h;
+    e.inner.className = long ? 'tb-in line' : t.w > 3 * t.h && html.split('class="row"').length > 2 ? 'tb-in side' : 'tb-in';
+    if (long) { e.inner.style.transform = ''; fitLine(e, t.h * k, Math.min(t.fontSize || 20, t.h * 0.86) * k); } else fit(e);
   }
 
   say(i, text, sec) {
     const b = this.els[i].bubble;
     b.textContent = text; b.classList.add('show');
+    if (this.lay && b.offsetWidth) {   // a long line at either end of the row stays on the screen
+      const sl = this.lay.slots[i], half = b.offsetWidth / 2 + 2, end = this.room > 0 ? Math.min(this.lay.width, this.room) : this.lay.width;
+      b.style.left = Math.max(half, Math.min(end - half, sl.x + sl.w / 2)) + 'px';
+    }
     clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), (sec || 5) * 1000);
   }
 };
+
+// From where she stood and how large she was to the new place, a little past it and back.
+function slide(f, from, to) {
+  if (!f.animate || (from.left === to.left && from.top === to.top && from.w === to.w)) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  f.animate([{ transform: `translate(${from.left}px, ${from.top}px) scale(${from.w / to.w})` }, { transform: `translate(${to.left}px, ${to.top}px)` }],
+    { duration: 380, easing: 'cubic-bezier(.3, 1.3, .5, 1)' });
+}
 
 function frame(kind) {
   const f = document.createElement('div');
@@ -207,19 +246,29 @@ function preload(e, ch, ver) {
 }
 
 // display "used" (default): number and bar show the used share; "left": the remaining share
-function signHtml(ch, ctx, display) {
+function share(r, showLeft) {
+  const v = showLeft ? r.left : r.used;
+  if (v == null) return { v, label: r.noLimit ? QP.t('noLimit') : '—' };
+  const rounded = Math.round(r.used);
+  return { v, label: v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '>99%' : (showLeft ? 100 - rounded : rounded) + '%' };
+}
+
+// The sign in a few words, for somebody whose sign is away.
+QP.numbers = function (ctx, display) {
+  if (!ctx.rows.length) return QP.stateLabel(ctx.agentState);
+  const w = ctx.worstRow, says = ctx.rows.map(r => `${r.label} ${share(r, display === 'left').label}`);
+  if (ctx.source !== 'offline' && w && w.resetsAt) says.push('↻ ' + QP.fmtLeft(w.resetsAt - ctx.now));
+  return says.join('　');
+};
+
+function signHtml(ch, ctx, display, long) {
   if (!ctx.rows.length) {
     const st = QP.stateLabel(ctx.agentState);
     return `<div class="tb-msg"><b>${esc(st)}</b>${ctx.agentDoing ? `<small>${esc(ctx.agentDoing.slice(0, 22))}</small>` : ''}</div>`;
   }
   const showLeft = display === 'left';
   const rows = ctx.rows.map(r => {
-    const v = showLeft ? r.left : r.used;
-    let label = r.noLimit ? QP.t('noLimit') : '—';
-    if (v != null) {
-      const rounded = Math.round(r.used);
-      label = v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '>99%' : (showLeft ? 100 - rounded : rounded) + '%';
-    }
+    const { v, label } = share(r, showLeft);
     return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${esc(label)}</em></div>`;
   }).join('');
   let foot = '';
@@ -227,7 +276,20 @@ function signHtml(ch, ctx, display) {
     foot = `<div class="foot">${esc(QP.t('reset', { label: ctx.worstRow.label, t: QP.fmtLeft(ctx.worstRow.resetsAt - ctx.now) }))}</div>`;
   }
   if (ctx.source === 'offline') foot = `<div class="foot">${esc(QP.t('offlineFoot'))}</div>`;
+  if (long) {   // the small print stands at the end of the line: when it starts again, or that these are the last numbers
+    const w = ctx.worstRow, at = ctx.source === 'offline' ? QP.t('offlineShort')
+      : ctx.rows.length === 1 && ch.footer === 'reset' && w && w.resetsAt ? '↻ ' + QP.fmtLeft(w.resetsAt - ctx.now) : '';
+    foot = at && `<small>${esc(at)}</small>`;
+  }
   return rows + foot;
+}
+
+// One line: as large as the sign is high, smaller only when the line is too long. The bar takes what is left.
+function fitLine(e, high, px) {
+  const st = e.tb.style;
+  st.fontSize = px + 'px';
+  const over = e.inner.scrollWidth / Math.max(1, e.tb.clientWidth);
+  if (over > 1) st.fontSize = Math.max(px * 0.4, px / over) + 'px';
 }
 
 // Shrink the sign text until it fits its box.

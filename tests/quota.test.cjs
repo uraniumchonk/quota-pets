@@ -26,6 +26,16 @@ test('no_5h_window: the missing 5h row is marked noLimit and stays out of minLef
   assert.strictEqual(c.worstRow.label, 'Main 7d');
 });
 
+test('no_5h_window: a line marked optional leaves the sign, but not when it is the only one', () => {
+  const own = { ...ch, quota: [{ provider: 'claude', window: '5h', label: '5h', optional: true }, { provider: 'claude', window: '7d', label: 'Week' }] };
+  const signOf = (c, claude) => qp().buildContext(c, { quotaAt: Date.now(), quota: { claude } }, {}, Date.now()).rows.map(r => r.label);
+  const none = { ok: true, windows: [{ id: '7d', used_pct: 10 }], extras: { no_5h_window: true } };
+  assert.deepEqual([...signOf(own, none)], ['Week']);
+  assert.deepEqual([...signOf(own, { ok: true, windows: [{ id: '5h', used_pct: 3 }, { id: '7d', used_pct: 10 }] })], ['5h', 'Week']);
+  assert.deepEqual([...signOf(own, { ok: false })], ['5h', 'Week'], 'a failed read keeps its dash');
+  assert.deepEqual([...signOf({ ...own, quota: [own.quota[0]] }, none)], ['5h']);
+});
+
 test('no_5h_window: without the flag, a failed read, or a present 5h window, the row is not noLimit', () => {
   assert.strictEqual(ctxOf({ ok: true, windows: [{ id: '7d', used_pct: 10 }] }).rows[0].noLimit, false);
   assert.strictEqual(ctxOf({ ok: false, windows: [], extras: { no_5h_window: true } }).rows[0].noLimit, false);
@@ -112,4 +122,12 @@ test('bad rows do not mask good rows or produce NaN, and a disabled last plan co
   const ended = ctxOf({ enabled: false, windows: [{ id: '5h', used_pct: 100 }] });
   assert.equal(ended.minLeft, null);
   assert.equal(ended.severity, 'normal');
+});
+
+test('a character may follow a list of agents: the first one the server knows counts', () => {
+  const own = { quota: [], agent: ['local:main', 'cli:qwen'] };
+  const state = agents => qp().buildContext(own, { quotaAt: Date.now(), agentsAt: Date.now(), quota: {}, agents }, {}, Date.now()).agentState;
+  assert.equal(state([{ id: 'cli:qwen', state: 'idle' }, { id: 'local:main', state: 'working' }]), 'working');
+  assert.equal(state([{ id: 'cli:qwen', state: 'idle' }]), 'idle');
+  assert.equal(state([{ id: 'cli:codex', state: 'idle' }]), 'unknown');
 });

@@ -82,3 +82,59 @@ test('finishing a decode after a character reload cannot put old text in a new f
   await e.pending;
   assert.equal(writes, 0);
 });
+
+test('a long low sign is one line, a wide one has two rows side by side, a sheet of paper has them below each other', () => {
+  const { app, e, row, QP } = strip();
+  const ch = app.cfg.chars[0], pose = QP.resolvePose(ch, 'normal');
+  const paint = (w, h, items) => { ch.quota = items; e.box = ''; app.view.paintText(0, { ...pose, textBox: { ...pose.textBox, w, h } }, app.ctxOf(0)); return e.inner.className; };
+  const one = [{ provider: 'codex', window: '7d', label: 'Week' }], two = [...one, { provider: 'codex', window: '5h', label: '5h' }];
+  assert.equal(paint(850, 240, two), 'tb-in side');
+  assert.equal(paint(850, 240, one), 'tb-in');
+  assert.equal(paint(590, 250, two), 'tb-in');
+  assert.match(e.html, /class="foot"/, 'the small print stands below');
+  assert.equal(paint(850, 120, one), 'tb-in line');
+  assert.match(e.html, /<small>↻ 1h 5\dm<\/small>|<small>↻ 2h 0m<\/small>/, 'one row: when it starts again, at the end of the line');
+  assert.equal(paint(850, 120, two), 'tb-in line');
+  assert.doesNotMatch(e.html, /<small>|class="foot"/, 'two rows need the room for themselves');
+});
+
+test('somebody asleep takes the room of her small picture; the others move up and the window keeps its size', () => {
+  const { app, QP } = strip();
+  const ch = id => ({ id, size: { w: 1000, h: 750 }, offset: { x: 0, y: 0 } });
+  const cfg = { chars: [ch('a'), ch('b'), ch('c')], rail: { scale: 0.2, gap: 10, anchor: 'free' } };
+  const small = { w: 500, h: 440 };
+  const all = QP.layout(cfg), one = QP.layout(cfg, [null, small, null]);
+  assert.deepEqual([...all.slots].map(s => [s.left, s.w, s.h]), [[4, 200, 150], [214, 200, 150], [424, 200, 150]]);
+  assert.deepEqual([...one.slots].map(s => [s.left, s.w, s.h]), [[4, 200, 150], [214, 100, 88], [324, 200, 150]]);
+  assert.deepEqual([one.width, one.height], [all.width, all.height], 'the window does not jump while they move');
+  const middle = QP.layout({ ...cfg, rail: { ...cfg.rail, anchor: 'top-center' } }, [null, small, null]);
+  assert.equal(middle.slots[0].left - 4, 50, 'a centred row stays centred');
+
+  // a pose with a size of its own changes the row once, when her picture is up
+  let placed = 0;
+  app.view.cfg = cfg; app.view.els = [{}, {}, {}]; app.view.placeAll = glide => { placed++; assert.equal(glide, true); };
+  app.view.arrive(1, { size: null }); assert.equal(placed, 0);
+  app.view.arrive(1, { size: small }); app.view.arrive(1, { size: { ...small } }); assert.equal(placed, 1);
+  app.view.arrive(1, { size: null }); assert.equal(placed, 2);
+});
+
+test('a row that is longer than its room gets smaller, a shorter one keeps the zoom', () => {
+  const { QP } = strip();
+  const chars = ['a', 'b', 'c', 'd'].map(id => ({ id, size: { w: 1000, h: 750 }, offset: { x: 0, y: 0 } }));
+  const cfg = { chars, rail: { scale: 0.2, gap: 10, anchor: 'free', zoom: 1 } };
+  assert.equal(QP.layout(cfg, null, 2000).z, 1);
+  assert.equal(QP.layout(cfg, null, 0).z, 1, 'no room known: as it was');
+  const tight = QP.layout(cfg, null, 600);
+  assert.ok(tight.z < 1 && tight.width <= 600 && tight.width > 590, String(tight.width));
+  const small = { w: 400, h: 380 };
+  assert.equal(QP.layout(cfg, [null, small, small, small], 600).z, 1, 'there is room when three of them sleep');
+  assert.equal(QP.layout(cfg, null, 20).z, 0.3, 'never smaller than the smallest zoom');
+});
+
+test('the numbers of somebody without a sign, in a few words', () => {
+  const { app, QP } = strip();
+  const ctx = app.ctxOf(0);
+  assert.equal(QP.numbers(ctx), 'Week 35%　↻ 2h 0m'.replace('Week', ctx.rows[0].label));
+  assert.equal(QP.numbers(ctx, 'left'), `${ctx.rows[0].label} 65%　↻ 2h 0m`);
+  assert.equal(QP.numbers({ rows: [], agentState: 'sleeping' }), QP.strings['state.sleeping']);
+});

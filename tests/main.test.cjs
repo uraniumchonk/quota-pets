@@ -11,6 +11,7 @@ const vm = require('vm');
 const APP = path.join(__dirname, '..', 'app');
 const BUNDLED = path.join(APP, 'pets');
 const STR = require(path.join(APP, 'i18n.json'));
+const VERSION = JSON.parse(fs.readFileSync(path.join(BUNDLED, 'config.json'), 'utf8')).bundleVersion;
 
 function makeElectronStub(userData, opts) {
   const sent = [];
@@ -116,11 +117,11 @@ function tmpDir() {
   return dirs.at(-1);
 }
 
-test('fresh install: bundle v10 with showQuotaEmptyPose on', async () => {
+test('fresh install: the current bundle with showQuotaEmptyPose on', async () => {
   const dir = tmpDir();
   await bootMain(dir);
   const cfg = readCfg(dir);
-  assert.equal(cfg.bundleVersion, 10);
+  assert.equal(cfg.bundleVersion, VERSION);
   assert.equal(cfg.showQuotaEmptyPose, true);
 });
 
@@ -172,7 +173,7 @@ test('bundle upgrade carryOver: keeps a saved false and other tuning', async () 
 
   await bootMain(dir);
   const cfg = readCfg(dir);
-  assert.equal(cfg.bundleVersion, 10);
+  assert.equal(cfg.bundleVersion, VERSION);
   assert.equal(cfg.showQuotaEmptyPose, false, 'user setting carried over');
   assert.equal(cfg.rail.x, 42, 'other tuning carried over');
 });
@@ -505,6 +506,37 @@ test('bundle upgrade: keeps the agent a character follows; a folder Windows will
   const held = await bootMain(dir, { fs: { renameSync() { throw new Error('EPERM'); } } });
   assert.equal(held.handlers.init?.().cfg.bundleVersion, 9);
   const stub = await bootMain(dir);
-  assert.equal(stub.handlers.init().cfg.bundleVersion, 10);
-  assert.equal(stub.handlers.init().cfg.chars[3].agent, 'my:agent');
+  assert.equal(stub.handlers.init().cfg.bundleVersion, VERSION);
+  assert.equal(stub.handlers.init().cfg.chars.find(c => c.id === 'qwen').agent, 'my:agent');
+});
+
+test('who is on the strip: one leaves, comes back to her own place, and the last one cannot leave', async () => {
+  const dir = tmpDir();
+  let stub = await bootMain(dir);
+  const cast = () => { stub.trayHandlers.click(); return menuItem(stub, 'menu.cast').submenu; };
+  const all = readCfg(dir).characters;
+  assert.deepEqual(cast().map(i => [i.type, i.checked, i.enabled]), all.map(() => ['checkbox', true, true]));
+  cast()[1].click({ checked: false });
+  assert.deepEqual(readCfg(dir).characters, all.filter((_, i) => i !== 1));
+  assert.equal(stub.sent.filter(([ch]) => ch === 'config').pop()[1].chars.length, all.length - 1);
+  stub = await bootMain(dir);                                      // she is still away after a restart, and listed
+  assert.equal(cast().filter(i => !i.checked).length, 1);
+  cast().find(i => !i.checked).click({ checked: true });
+  assert.deepEqual([...readCfg(dir).characters].sort(), [...all].sort());
+  for (let n = all.length; n > 1; n--) cast().find(i => i.checked).click({ checked: false });
+  assert.deepEqual(cast().filter(i => i.checked).map(i => i.enabled), [false], 'the last one stays');
+});
+
+test('how much of the screen a row may use: from its left edge to the window buttons', async () => {
+  const dir = tmpDir();
+  let stub = await bootMain(dir);
+  assert.equal(stub.handlers.init().room, 1920 - 280, 'centred: the buttons count on both sides');
+  setCfg(dir, c => { Object.assign(c.rail, { anchor: 'free', x: 573, y: 0 }); });
+  stub = await bootMain(dir);
+  assert.equal(stub.handlers.init().room, 1920 - 573 - 140);
+  stub.handlers.size({}, 600, 300);
+  assert.equal(stub.sent.filter(([ch]) => ch === 'room').length, 0, 'nothing new, nothing sent');
+  setCfg(dir, c => { c.rail.y = 400; });
+  stub = await bootMain(dir);
+  assert.equal(stub.handlers.init().room, 1920 - 573, 'away from the top edge the whole width counts');
 });

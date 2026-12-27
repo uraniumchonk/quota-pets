@@ -42,6 +42,7 @@ QP.resolvePose = function (ch, name) {
   return {
     key,
     img: p.img || null,
+    size: p.size || null,               // a picture with its own canvas, for example somebody small and asleep
     front: p.front || null,
     showQuota: p.showQuota !== false,
     text: p.text || null,

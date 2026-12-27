@@ -74,18 +74,26 @@ function installPets() {
 function carryOver(bak) {
   const oldTop = readJson(path.join(bak, 'config.json'));
   const top = readJson(path.join(PETS, 'config.json'));
-  for (const k of ['anchor', 'x', 'y', 'display', 'shiftY', 'gap', 'scale', 'zoom', 'locked']) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
+  // v11 has new pictures with longer signs. Numbers tuned to the old ones would push ears off the
+  // screen, so of an older copy only the place, the zoom and the settings of the app come along.
+  const redrawn = (oldTop.bundleVersion || 1) < 11;
+  for (const k of ['anchor', 'x', 'y', 'display', 'zoom', 'locked', ...(redrawn ? [] : ['shiftY', 'gap', 'scale'])]) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
+  if (!redrawn && Array.isArray(oldTop.characters)) {   // who stands on the strip was chosen in the menu
+    const here = oldTop.characters.filter(id => fs.existsSync(path.join(PETS, 'characters', id, 'character.json')));
+    if (here.length) top.characters = here;
+  }
   for (const k of ['bind', 'display', 'server', 'lang', 'showQuotaEmptyPose']) {
     if (k === 'bind' && (oldTop.bundleVersion || 1) < 5) continue;   // v4 shipped an example binding
     if (k in oldTop) top[k] = oldTop[k];
   }
   if (top.bind && (oldTop.bundleVersion || 1) < 6) top.bind.hideDelaySec = 0.2;   // v5 waited 1.5 s
   writeJson(path.join(PETS, 'config.json'), top);
-  for (const id of top.characters || []) {
+  for (const id of new Set([...(top.cast || []), ...(top.characters || [])])) {
     const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
-    if (!fs.existsSync(of)) continue;
+    if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
-    if (old.agent) ch.agent = old.agent;
+    if (old.agent && !(redrawn && old.agent === 'cli:qwen')) ch.agent = old.agent;   // the old default; the new one knows it too
+    if (redrawn) { writeJson(f, ch); continue; }
     if (old.offset) ch.offset = old.offset;
     if (old.scale) ch.scale = old.scale;
     const oldNormal = old.poses && old.poses.normal && old.poses.normal.img;
@@ -195,10 +203,11 @@ function reload({ onlyIfChanged } = {}) {
 // ---------- demo data (server: "demo"): cycles through calm / busy / empty / idle every 15 s ----------
 function demoData() {
   const now = Date.now(), t = Math.floor(now / 15000) % 4;
-  const used = [[20, 35, 10, 5, 25, 15], [60, 80, 40, 30, 78, 60], [97, 99, 70, 50, 93, 100], [30, 45, 12, 8, 20, 40]][t];
-  const state = [['working', 'idle', 'working', 'working'], ['working', 'working', 'idle', 'working'],
-                 ['working', 'working', 'working', 'idle'], ['idle', 'sleeping', 'sleeping', 'idle']][t];
-  const age = s => (s === 'working' ? 5 : 4000);
+  const used = [[20, 35, 10, 5, 25, 15, 12, 8, 30], [60, 80, 40, 30, 78, 60, 45, 92, 55], [97, 99, 70, 50, 93, 100, 60, 100, 96], [30, 45, 12, 8, 20, 40, 5, 12, 34]][t];
+  const agents = ['cli:claude', 'cli:codex', 'cli:grok', 'cli:antigravity', 'cli:vibe', 'local:main'];
+  const awake = ['101011 1', '1100110 ', '11111100', ' 1   1  '][t];   // 1 at work, 0 awake, blank asleep
+  const state = agents.map((_, i) => ({ 1: 'working', 0: 'idle' }[awake[i]] || 'sleeping'));
+  const age = s => ({ working: 5, idle: 300 }[s] || 9000);
   const win = (id, u, h) => ({ id, used_pct: u, resets_at: now / 1000 + h * 3600 });
   return {
     quotaAt: now, agentsAt: now, error: null,
@@ -207,8 +216,10 @@ function demoData() {
       claude2: { ok: true, windows: [win('5h', used[2], 4), win('7d', used[3], 100)] },
       codex: { ok: true, windows: [win('7d', used[4], 90)] },
       grok: { ok: true, windows: [win('7d', used[5], 50)] },
+      antigravity: { ok: true, windows: [win('5h', used[6], 3), win('7d', used[7], 70)] },
+      mistral: { ok: true, windows: [win('vibe_month', used[8], 200)] },
     },
-    agents: [['cli:claude', 0], ['cli:codex', 1], ['cli:grok', 2], ['cli:qwen', 3]].map(([id, i]) =>
+    agents: agents.map((id, i) =>
       ({ id, state: state[i], last_activity_age_sec: age(state[i]), doing: state[i] === 'working' ? 'demo task' : '' })),
   };
 }
@@ -287,9 +298,12 @@ function anchorPos(anchor, w, disp) {
   if (anchor === 'top-left') return { x: b.x, y: b.y };
   return { x: Math.round(b.x + (b.width - w) / 2), y: b.y };
 }
-function place(size) {
+// Where a strip of this size stands, and how much of the screen it may use from there: a
+// longer row gets smaller. At the top edge the last pixels belong to the buttons of a window.
+const BUTTONS = 140;
+let room = 0;
+function spot([w, h]) {
   const r = cfg.rail;
-  const [w, h] = size || win.getSize();
   const all = screen.getAllDisplays();
   let { x, y } = r;
   const free = r.anchor === 'free';
@@ -298,7 +312,15 @@ function place(size) {
     const a = anchorPos(r.anchor, w, all.find(d => d.id === r.display) || screen.getPrimaryDisplay());
     x = a.x + (free ? 0 : r.x); y = a.y + (free ? 0 : r.y);
   }
-  win.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
+  const b = (all.find(({ bounds: s }) => x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height) || screen.getPrimaryDisplay()).bounds;
+  const keep = y - b.y < 40 ? BUTTONS : 0;
+  return { x, y, room: Math.round(r.anchor === 'free' || r.anchor === 'top-left' ? b.x + b.width - x - keep : b.width - 2 * keep) };
+}
+function place(size) {
+  const [w, h] = size = size || win.getSize();
+  const at = spot(size);
+  win.setBounds({ x: Math.round(at.x), y: Math.round(at.y), width: Math.round(w), height: Math.round(h) });
+  if (at.room !== room) send('room', room = at.room);
 }
 
 let drag = null;
@@ -428,6 +450,21 @@ function registerHotkey() {
 }
 
 // ---------- menus ----------
+// Everybody in the pets folder may stand on the strip: "cast" in config.json is the order they stand in, others come after it by name.
+function castMenu() {
+  let ids = [];
+  try { ids = fs.readdirSync(path.join(PETS, 'characters'), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort(); } catch {}
+  const order = [...new Set([...(cfg.cast || []), ...(cfg.characters || []), ...ids])].filter(id => ids.includes(id));
+  const on = new Set(cfg.characters || []);
+  return order.map(id => {
+    let ch = cfg.chars.find(c => c.id === id);
+    if (!ch) try { ch = readJson(path.join(PETS, 'characters', id, 'character.json')); } catch { ch = {}; }
+    const name = ch.name && typeof ch.name === 'object' ? ch.name[cfg.langResolved] || Object.values(ch.name)[0] : ch.name;
+    return { label: name || id, type: 'checkbox', checked: on.has(id), enabled: !(on.has(id) && on.size === 1),   // the last one stays
+      click: m => { on[m.checked ? 'add' : 'delete'](id); cfg.characters = order.filter(x => on.has(x)); if (saveConfig(cfg)) reload(); } };
+  });
+}
+
 function menu() {
   return Menu.buildFromTemplate([
     { label: t(editing ? 'menu.endAdjust' : 'menu.adjust'), click: () => setEditing(!editing) },
@@ -436,6 +473,7 @@ function menu() {
       click: (m) => { cfg.showQuotaEmptyPose = m.checked; saveConfig(cfg); send('config', cfg); } },
     { label: t('menu.size'), submenu: [50, 60, 70, 80, 90, 100, 120, 150].map(p => ({ label: p + '%', type: 'radio',
         checked: Math.round((cfg.rail.zoom || 1) * 100) === p, click: () => send('zoom', p / 100) })) },
+    { label: t('menu.cast'), submenu: castMenu() },
     { label: t('menu.bind'), submenu: bindMenu() },
     { label: t('menu.lang'), submenu: [['auto', t('menu.langAuto')], ['zh-TW', '繁體中文'], ['en', 'English']].map(([v, l]) => ({
         label: l, type: 'radio', checked: (cfg.lang || 'auto') === v, click: () => { cfg.lang = v; saveConfig(cfg); tray.setToolTip(t('app.title')); send('config', cfg); } })) },
@@ -483,7 +521,7 @@ app.whenReady().then(() => {
   tray.on('click', () => tray.popUpContextMenu(menu()));
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
 
-  ipcMain.handle('init', () => ({ cfg, data, editing, shown }));
+  ipcMain.handle('init', () => ({ cfg, data, editing, shown, room: room = spot(win.getSize()).room }));
   ipcMain.handle('mask', (_e, url) => { try { return alphaMask(url); } catch { return null; } });
   ipcMain.on('size', (_e, w, h) => place([Math.ceil(w), Math.ceil(h)]));
   ipcMain.on('hit', (_e, over) => { if (!editing) win.setIgnoreMouseEvents(!(over && shown), { forward: true }); });

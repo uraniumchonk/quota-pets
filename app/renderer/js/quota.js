@@ -64,9 +64,11 @@ QP.buildContext = function (ch, data, cfg, now) {
       resetsAt: expired ? null : resetsAt,
       severity: w && !expired ? QP.severityOf(used, w.severity, th) : 'normal',
       missing: used == null,
-      noLimit,
+      noLimit, optional: item.optional === true,
     };
   });
+  // "optional": true on a line of character.json: a window that the plan does not have takes no room on the sign
+  if (rows.some(r => !r.noLimit)) for (let i = rows.length; i--;) if (rows[i].noLimit && rows[i].optional) rows.splice(i, 1);
   let worst = 'normal', minLeft = null, worstRow = null;
   for (const r of rows) {
     if (QP.SEV_RANK[r.severity] > QP.SEV_RANK[worst]) worst = r.severity;
@@ -74,7 +76,8 @@ QP.buildContext = function (ch, data, cfg, now) {
   }
   const ageSinceFetch = data.agentsAt ? Math.max(0, now - data.agentsAt) / 1000 : 0;
   const agentsStale = data.agentsError && ageSinceFetch >= 3 * (cfg.pollAgentsSec || 20);
-  const agent = !agentsStale && Array.isArray(data.agents) && data.agents.find(a => a && a.id === ch.agent);
+  // "agent" may be a list: the first one the server knows
+  const agent = !agentsStale && Array.isArray(data.agents) && [].concat(ch.agent || []).map(id => data.agents.find(a => a && a.id === id)).find(Boolean);
   const age = agent && agent.last_activity_age_sec;
   const stale = !data.quotaAt || (data.error && now - data.quotaAt >= 3 * (cfg.pollQuotaSec || 60) * 1000);
   return {
