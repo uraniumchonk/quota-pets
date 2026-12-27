@@ -249,3 +249,14 @@ test('another decode during a glide starts at the visible frame and a zoom termi
   assert.ok(animations.every(a => a.playState === 'idle'));
   assert.equal(e.back.style.transform, e.front.style.transform);
 });
+
+test('an adjusted image follows the cursor at the fitted zoom, even when the menu zoom is larger', () => {
+  const { app, v } = movingStrip();
+  app.editor.sel = { i: 0, part: 'img' };
+  app.editor.changed = () => v.placeAll();
+  const initial = v.lay.slots[0].left;
+  app.editor.dragBy(40, 12);
+  assert.ok(Math.abs(v.lay.slots[0].left - initial - 40) < 0.01);
+  assert.ok(Math.abs(v.lay.slots[0].top - 12) < 0.01);
+  assert.equal(v.cfg.rail.zoom, 0.7);
+});
