@@ -55,31 +55,52 @@ function writeJson(p, value) {
   }
 }
 
-// A newer bundle (config.json bundleVersion) replaces the user's copy; the old copy is kept as pets.bak-<time>.
+// Build the whole upgrade alongside the live copy, including user art. Only the
+// two directory renames below take the live name away. A crash between them
+// leaves a known recovery path, distinguishable from a deliberate fresh install.
 function installPets() {
+  const previous = PETS + '.bak-pending';
+  const archive = () => fs.renameSync(previous, PETS + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-'));
+  if (fs.existsSync(previous) && !fs.existsSync(PETS)) fs.renameSync(previous, PETS);
   const bundled = readJson(path.join(BUNDLED, 'config.json')).bundleVersion || 1;
   let mine = 0;
   try { mine = readJson(path.join(PETS, 'config.json')).bundleVersion || 1; } catch {}
-  let bak = null;
-  if (mine && mine < bundled) {
-    bak = PETS + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
-    try { fs.renameSync(PETS, bak); } catch (e) { console.error('upgrade', e.message); bak = null; }   // Windows: a file in it is open; next start tries again
+  if (!mine || mine >= bundled) { copyDir(BUNDLED, PETS); return; }
+
+  let stage;
+  try {
+    if (fs.existsSync(previous)) archive();   // interrupted after publication
+    stage = fs.mkdtempSync(PETS + '.new-');
+    copyDir(BUNDLED, stage);
+    carryOver(PETS, stage);
+    fs.renameSync(PETS, previous);
+    try {
+      fs.renameSync(stage, PETS);
+      stage = null;
+    } catch (e) {
+      fs.renameSync(previous, PETS);
+      throw e;
+    }
+    archive();
+  } catch (e) {
+    if (!fs.existsSync(PETS)) throw e;   // restore failed too: leave previous for next launch
+    console.error('upgrade', e.message); // the live copy is intact, retry next launch
+  } finally {
+    if (stage) try { fs.rmSync(stage, { recursive: true }); } catch (e) { console.error('staging', e.message); }
   }
-  copyDir(BUNDLED, PETS);
-  if (bak) try { carryOver(bak); } catch (e) { console.error('carry over', e.message); }
 }
 
 // Keep the user's tuning across a bundle upgrade: placement, size, binding, and each
 // character's offset / scale / text boxes (a pose's box only when its image file is unchanged).
-function carryOver(bak) {
+function carryOver(bak, dest) {
   const oldTop = readJson(path.join(bak, 'config.json'));
-  const top = readJson(path.join(PETS, 'config.json'));
+  const top = readJson(path.join(dest, 'config.json'));
   // v11 has new pictures with longer signs. Numbers tuned to the old ones would push ears off the
   // screen, so of an older copy only the place, the zoom and the settings of the app come along.
   const redrawn = (oldTop.bundleVersion || 1) < 11;
   for (const k of ['anchor', 'x', 'y', 'display', 'zoom', 'locked', ...(redrawn ? [] : ['shiftY', 'gap', 'scale'])]) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
   if (!redrawn && Array.isArray(oldTop.characters)) {   // who stands on the strip was chosen in the menu
-    const here = oldTop.characters.filter(id => fs.existsSync(path.join(PETS, 'characters', id, 'character.json')));
+    const here = oldTop.characters.filter(id => fs.existsSync(path.join(dest, 'characters', id, 'character.json')));
     if (here.length) top.characters = here;
   }
   // The used-up pose used to cry from 90 % on; since v11 it waits until nothing is left. An old "off" was said to the other one.
@@ -89,15 +110,15 @@ function carryOver(bak) {
   }
   if (top.bind && (oldTop.bundleVersion || 1) < 6) top.bind.hideDelaySec = 0.2;   // v5 waited 1.5 s
   // Characters the user made: no bundle has them, so their folders move along, and who stood on the strip stands there again.
-  const theirs = path.join(bak, 'characters'), own = (fs.existsSync(theirs) ? fs.readdirSync(theirs) : []).filter(id => !fs.existsSync(path.join(PETS, 'characters', id)) && fs.existsSync(path.join(bak, 'characters', id, 'character.json')));
-  for (const id of own) copyDir(path.join(bak, 'characters', id), path.join(PETS, 'characters', id));
+  const theirs = path.join(bak, 'characters'), own = (fs.existsSync(theirs) ? fs.readdirSync(theirs) : []).filter(id => !fs.existsSync(path.join(dest, 'characters', id)) && fs.existsSync(path.join(bak, 'characters', id, 'character.json')));
+  for (const id of own) copyDir(path.join(bak, 'characters', id), path.join(dest, 'characters', id));
   if (own.length) {
     top.cast = [...(top.cast || top.characters), ...own];
     top.characters = [...top.characters, ...own.filter(id => (oldTop.characters || []).includes(id) && !top.characters.includes(id))];
   }
-  writeJson(path.join(PETS, 'config.json'), top);
+  writeJson(path.join(dest, 'config.json'), top);
   for (const id of new Set([...(top.cast || []), ...(top.characters || [])])) {
-    const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
+    const f = path.join(dest, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
     if (own.includes(id)) continue;   // came over whole

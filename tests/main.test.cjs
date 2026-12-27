@@ -564,3 +564,81 @@ test('how much of the screen a row may use: from its left edge to the window but
   stub = await bootMain(dir);
   assert.equal(stub.handlers.init().room, 1920 - 573, 'away from the top edge the whole width counts');
 });
+
+async function oldDesktop() {
+  const dir = tmpDir();
+  await bootMain(dir);
+  setCfg(dir, c => {
+    c.bundleVersion = 10;
+    c.server = 'http://house';
+    c.bind = { enabled: true, mode: 'foreground', match: [{ process: 'WindowsTerminal' }] };
+    Object.assign(c.rail, { anchor: 'free', x: 573, y: 0, zoom: 0.7, gap: -36, shiftY: -12, scale: 0.24 });
+    c.characters = ['claude', 'codex', 'grok', 'qwen', 'mine'];
+  });
+  const pets = path.join(dir, 'pets'), mine = path.join(pets, 'characters', 'mine');
+  fs.mkdirSync(mine);
+  fs.writeFileSync(path.join(mine, 'character.json'), '{"name":"Mine","poses":{}}');
+  fs.writeFileSync(path.join(mine, 'art.png'), 'hand drawn');
+  fs.writeFileSync(path.join(pets, 'characters', 'codex', 'normal.png'), 'old picture');
+  return { dir, pets, mine, old: readCfg(dir) };
+}
+const homeServer = async () => reply({ quota: {}, agents: [] });
+test('upgrade: a failed copy or carry-over leaves the old desktop usable and retries on restart', async () => {
+  for (const fail of ['normal.png', 'art.png', 'config.json.tmp']) {
+    const { dir, pets, mine, old } = await oldDesktop();
+    const check = f => { if (path.basename(f) === fail) throw new Error('ENOSPC ' + fail); };
+    const stub = await bootMain(dir, { fetch: homeServer, fs: {
+      copyFileSync(from, to) { check(to); fs.copyFileSync(from, to); },
+      writeFileSync(f, ...args) { check(f); fs.writeFileSync(f, ...args); },
+    } });
+    assert.deepEqual(readCfg(dir), old, fail);
+    assert.equal(stub.handlers.init().cfg.bundleVersion, 10);
+    assert.equal(fs.readFileSync(path.join(mine, 'art.png'), 'utf8'), 'hand drawn');
+    assert.equal(fs.readFileSync(path.join(pets, 'characters', 'codex', 'normal.png'), 'utf8'), 'old picture');
+    assert.deepEqual(fs.readdirSync(dir), ['pets']);
+    const next = (await bootMain(dir, { fetch: homeServer })).handlers.init().cfg;
+    assert.equal(next.bundleVersion, VERSION);
+    assert.equal(next.server, old.server);
+    assert.deepEqual(next.bind, old.bind);
+    const { anchor, x, y, zoom, gap, shiftY, scale } = next.rail;
+    assert.deepEqual([anchor, x, y, zoom, gap, shiftY, scale], ['free', 573, 0, 0.7, 8, 0, 0.27]);
+    assert.equal(next.chars.at(-1).name, 'Mine');
+  }
+});
+
+test('upgrade: an open old folder never gets a mixture of old and new files', async () => {
+  const { dir, pets } = await oldDesktop();
+  const missing = path.join(pets, 'characters', 'codex', 'pat.png');
+  fs.unlinkSync(missing);
+  const stub = await bootMain(dir, { fetch: homeServer, fs: { renameSync(from, to) {
+    if (from === pets) throw new Error('EBUSY');
+    fs.renameSync(from, to);
+  } } });
+  assert.equal(stub.handlers.init().cfg.bundleVersion, 10);
+  assert.equal(fs.existsSync(missing), false);
+});
+
+test('upgrade: failed publication rolls back, even a second failure is recoverable on startup', async () => {
+  for (const interrupted of [false, true]) {
+    const { dir, pets, old } = await oldDesktop();
+    let attempts = 0;
+    const stub = await bootMain(dir, { fetch: homeServer, fs: { renameSync(from, to) {
+      if (to === pets && (++attempts === 1 || interrupted)) throw new Error('EPERM');
+      fs.renameSync(from, to);
+    } } });
+    assert.equal(attempts, 2);
+    if (!interrupted) {
+      assert.deepEqual(readCfg(dir), old);
+      assert.equal(stub.handlers.init().cfg.bundleVersion, 10);
+    } else {
+      assert.deepEqual(stub.calls.at(-1), ['exit', 1]);
+      assert.equal(fs.existsSync(pets), false);
+    }
+    const next = (await bootMain(dir, { fetch: homeServer })).handlers.init().cfg;
+    assert.equal(next.bundleVersion, VERSION);
+    assert.equal(next.server, old.server);
+    const backup = fs.readdirSync(dir).filter(n => n.startsWith('pets.bak-'));
+    assert.equal(backup.length, 1);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, backup[0], 'config.json'))), old);
+  }
+});
