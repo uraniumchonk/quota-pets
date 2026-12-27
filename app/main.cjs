@@ -503,18 +503,27 @@ function castMenu() {
   try { ids = fs.readdirSync(path.join(PETS, 'characters'), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort(); } catch {}
   const order = [...new Set([...(cfg.cast || []), ...(cfg.characters || []), ...ids])].filter(id => ids.includes(id));
   const on = new Set(cfg.characters || []);
+  const loaded = new Set(cfg.chars.map(ch => ch.id));
   return order.map(id => {
     let ch = cfg.chars.find(c => c.id === id);
-    if (!ch) try { ch = readJson(path.join(PETS, 'characters', id, 'character.json')); } catch { ch = {}; }
-    const name = ch.name && typeof ch.name === 'object' ? ch.name[cfg.langResolved] || Object.values(ch.name)[0] : ch.name;
-    return { label: name || id, type: 'checkbox', checked: on.has(id), enabled: !(on.has(id) && on.size === 1),   // the last one stays
-      click: m => { on[m.checked ? 'add' : 'delete'](id); cfg.characters = order.filter(x => on.has(x)); if (saveConfig(cfg)) reload(); } };
+    if (!ch) try { ch = readJson(path.join(PETS, 'characters', id, 'character.json')); } catch {}
+    const name = ch?.name && typeof ch.name === 'object' ? ch.name[cfg.langResolved] || Object.values(ch.name)[0] : ch?.name;
+    // An unreadable draft can be unchecked, but does not count as the last pet.
+    const enabled = on.has(id) ? on.size > 1 && !(loaded.has(id) && loaded.size === 1) : !!ch;
+    return { label: name || id, type: 'checkbox', checked: on.has(id), enabled,
+      click: m => {
+        on[m.checked ? 'add' : 'delete'](id);
+        cfg.characters = order.filter(x => on.has(x));
+        if (!saveConfig(cfg)) return;
+        send('config', cfg);   // saveConfig already reloaded the characters
+        if (isDemo()) pollQuota();   // only demo data depends on the cast
+      } };
   });
 }
 
 function menu() {
   return Menu.buildFromTemplate([
-    { label: t(editing ? 'menu.endAdjust' : 'menu.adjust'), click: () => setEditing(!editing) },
+    { label: t(editing ? 'menu.endAdjust' : 'menu.adjust'), enabled: editing || cfg.chars.length > 0, click: () => setEditing(!editing) },
     { label: t('menu.lock'), type: 'checkbox', checked: !!cfg.rail.locked, click: (m) => { cfg.rail.locked = m.checked; saveConfig(cfg); send('config', cfg); } },
     { label: t('menu.quotaEmptyPose'), type: 'checkbox', checked: cfg.showQuotaEmptyPose !== false,
       click: (m) => { cfg.showQuotaEmptyPose = m.checked; saveConfig(cfg); send('config', cfg); } },

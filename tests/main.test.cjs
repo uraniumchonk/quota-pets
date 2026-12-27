@@ -727,3 +727,36 @@ test('an unfinished user character in the menu comes along verbatim without bloc
   assert.equal(fs.readFileSync(path.join(folder, 'character.json'), 'utf8'), '{');
   assert.deepEqual([...cfg.chars.find(c => c.id === 'qwen').agent], ['local:main', 'cli:qwen']);
 });
+
+test('an unreadable character cannot displace the last usable one in the cast menu', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const draft = path.join(dir, 'pets', 'characters', 'unfinished');
+  fs.mkdirSync(draft);
+  fs.writeFileSync(path.join(draft, 'character.json'), '{');
+  setCfg(dir, c => { c.characters = ['claude', 'unfinished']; });
+  const stub = await bootMain(dir);
+  const cast = () => { stub.trayHandlers.click(); return menuItem(stub, 'menu.cast').submenu; };
+  assert.equal(cast().find(c => c.label === 'Claude').enabled, false);
+  const pending = cast().find(c => c.label === 'unfinished');
+  assert.ok(pending.enabled);
+  pending.click({ checked: false });
+  assert.ok(!cast().find(c => c.label === 'unfinished')?.enabled);
+  assert.deepEqual(readCfg(dir).characters, ['claude']);
+});
+
+test('a cast toggle does not cancel an in-flight manual refresh or restart the live polling cycle', async () => {
+  const reads = [];
+  const { stub, waits } = await liveServer(async url => {
+    reads.push(url);
+    return reply({ quota: {}, agents: [] });
+  });
+  await menuItem(stub, 'menu.refresh').click();
+  await tick();
+  assert.deepEqual([...waits.values()], [1500]);
+  const before = reads.length;
+  menuItem(stub, 'menu.cast').submenu[0].click({ checked: false });
+  assert.equal(reads.length, before);
+  assert.deepEqual([...waits.values()], [1500]);
+  assert.equal(last(stub, 'config').chars.length, 5);
+});
