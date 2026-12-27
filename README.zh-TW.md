@@ -10,7 +10,7 @@ Windows 桌面最上方的一排 Q 版小人，每隻抱著一張白紙，紙上
 
 ![額度小人在桌面上](docs/screenshot.png)
 
-> **狀態**：v0.10.2 預計是最後一版。歡迎 fork 回去隨意改；專案附帶 [AGENTS.md](AGENTS.md)，coding agent 看了就知道資料後端怎麼搭、角色／姿勢／規則／版面怎麼改。
+歡迎 fork。想自己改，從[自訂角色](#自訂角色)開始。[AGENTS.md](AGENTS.md) 給 coding agent 看，裡面有資料後端、姿勢、規則和版面的說明。
 
 ## 功能
 
@@ -56,6 +56,8 @@ python3 tools/example_server.py 10026 0.0.0.0    # 開放給其他電腦連，�
 | `grok` | 哥德雙馬尾 | 週 | `grok` × `7d` | `cli:grok` |
 | `qwen` | 紫髮 | agent 狀態和 `doing`（本地模型，沒有額度） | 無 | `cli:qwen` |
 
+只接 `/api/quota` 也能看額度。沒有提供閒置秒數時，預設規則會讓小人繼續舉牌。`/api/agents` 連續 3 個刷新週期讀不到時，舊任務會清空，工作狀態改為不明。
+
 `/api/quota` 連續 3 個刷新週期都失敗時，每隻都會換成離線姿勢，紙上留著最後一次的數字。
 
 ## 操作
@@ -72,6 +74,8 @@ python3 tools/example_server.py 10026 0.0.0.0    # 開放給其他電腦連，�
 右鍵 →「語言」：跟著系統（預設；系統是中文就用繁中，其他用英文）、繁體中文、English。設定存在 `config.json` 的 `lang`（`auto`／`zh-TW`／`en`）。
 
 ### 額度不足的哭哭臉
+
+倒數看的是四捨五入前用量最高的那一項。介於 0 和 1% 的數字寫成 `<1%`，介於 99 和 100% 的寫成 `>99%`。到重置時間後，那格先顯示 `—`，等伺服器送來新一期的數字。
 
 牌子上任何一項到 critical 門檻時，小人會換成哭哭臉。右鍵 →「額度不足時顯示哭哭臉」（預設開啟）可以關掉：關閉後照常用工作／警告／休息等姿勢，數字和警示顏色不變。選擇存在 `config.json` 的 `showQuotaEmptyPose`（缺省視為開啟），對四隻角色都生效。調整模式仍可手動預覽哭哭臉姿勢。
 
@@ -135,7 +139,7 @@ pets/
 
 由上往下比對，第一條符合的決定姿勢。
 
-1. 連不到資料伺服器 → `offline`（平常的圖，紙上寫「連不到伺服器」）
+1. 連不到資料伺服器 → `offline`（保留上次數字並註明離線，沒數字時寫「連不到伺服器」）
 2. agent 不在工作、閒置 30 分鐘以上、10 秒內沒被點 → `idle`（不顯示額度）
 3. 任一項已用 ≥ 90% → `critical`（`02_quota_empty`）
 4. agent 工作中 → `working`（`01_working`）
@@ -154,7 +158,7 @@ pets/
 
 | 條件 | 例子 | 意思 |
 |---|---|---|
-| `source` | `"offline"` | 連不到資料伺服器超過 3 個刷新週期 |
+| `source` | `"offline"` | 還沒成功讀過額度，或讀取失敗且距離上次成功已達 3 個額度刷新週期 |
 | `agentState` | `["sleeping", "offline"]` | agent 狀態是其中之一 |
 | `idleSecAtLeast` | `1800` | 不在工作中，而且最後活動已超過這麼多秒 |
 | `severity` | `"warning"` | 牌子上最緊的一項至少到這個等級（門檻在 `config.json` 的 `thresholds`，以已用 % 計） |
@@ -219,7 +223,7 @@ pets/
 ## 開發
 
 - `npm install && npm start`：用 Electron 在 Windows、Linux 或 macOS 上執行（綁定視窗只支援 Windows）。
-- 瀏覽器預覽（假資料）：`cd app && python3 -m http.server 18777`，打開 `http://127.0.0.1:18777/renderer/index.html`，可加 `?state=warning|critical|sleep`、`?edit=1`、`?lang=en`。
+- 瀏覽器預覽（假資料）：`cd app && python3 -m http.server 18777`，打開 `http://127.0.0.1:18777/renderer/index.html`，可加 `?state=warning|critical|sleep`、`?edit=1`、`?lang=en`、`?offline=1`（斷線）或 `?noagents=1`（只接額度）。
 - `tools/package_win.sh`：用官方的 Electron Windows 版打包出 `dist/quota-pets-win-x64.zip`。需要 `curl`、`unzip`、`zip`；有 `wine` 和 `dist/rcedit-x64.exe` 時也會換上 exe 圖示。
 - 程式結構與慣例：[AGENTS.md](AGENTS.md)。
 

@@ -13,20 +13,19 @@ class App {
 
   async boot() {
     const { cfg, data, editing, shown } = await host.init();
-    this.setConfig(cfg); this.data = data || {};
-    this.setShown(shown !== false);
+    this.data = data || {};
+    this.hidden = shown === false;
+    this.setConfig(cfg);
+    this.setShown(!this.hidden);
     host.on('shown', on => this.setShown(on));
     host.on('config', c => this.setConfig(c));
     host.on('data', d => { this.data = d; this.tick(); });
     host.on('toast', text => { const i = this.cfg.chars.length ? 0 : -1; if (i >= 0) this.view.say(i, text, 3); });
     host.on('editing', on => { on ? this.editor.start() : this.editor.stop(); this.over = false; this.relayout(); });
-    if (editing) this.editor.start();
+    if (editing) { this.editor.start(); this.relayout(); }
     this.bindPointer();
     this.bindWheel();
     host.on('zoom', z => this.setZoom(z));
-    setInterval(() => this.tick(), 1000);
-    this.scheduleChatter();
-    this.tick();
   }
 
   setConfig(cfg) {
@@ -66,7 +65,7 @@ class App {
   }
 
   tick() {
-    if (!this.cfg) return;
+    if (!this.cfg || this.hidden) return;
     this.cfg.chars.forEach((ch, i) => {
       try {
         const ctx = this.ctxOf(i);
@@ -101,14 +100,14 @@ class App {
   scheduleChatter() {
     const b = this.cfg.bubble || {};
     const [a, z] = b.autoSec || [45, 110];
-    setTimeout(() => {
-      if (b.enabled !== false && !QP.editing && this.cfg.chars.length) this.say(Math.floor(Math.random() * this.cfg.chars.length));
+    this.chatter = setTimeout(() => {
+      if (this.cfg.bubble?.enabled !== false && !QP.editing && this.cfg.chars.length) this.say(Math.floor(Math.random() * this.cfg.chars.length));
       this.scheduleChatter();
     }, (a + Math.random() * (z - a)) * 1000);
   }
 
-  save(lock) { host.save(this.cfg, { lock }); if (lock) this.editor.stop(); }
-  cancelEdit() { this.editor.stop(); host.edit(false); }
+  save(lock) { host.save(this.cfg, { lock }); }  // main closes the editor on success
+  cancelEdit() { host.edit(false); }
 
   // What is under a point: sign text, ledge, or an opaque pixel of a character image.
   // Overlapping frames are checked top to bottom, so a transparent corner passes to the one below.
@@ -150,16 +149,32 @@ class App {
     this.cfg.rail.zoom = Math.round(Math.min(3, Math.max(0.3, z)) * 100) / 100;
     this.relayout();
     if (QP.editing) this.editor.render();
-    else { clearTimeout(this.zoomSave); this.zoomSave = setTimeout(() => host.save(this.cfg, {}), 500); }
+    else {
+      const cfg = this.cfg;
+      clearTimeout(this.zoomSave);
+      this.zoomSave = setTimeout(() => {
+        if (!QP.editing && cfg === this.cfg) host.save(cfg, {});
+      }, 500);
+    }
     this.view.say(0, QP.t('zoom', { n: Math.round(this.cfg.rail.zoom * 100) }), 1.5);
   }
 
   // Window binding hides the strip by blanking the page; the native window stays up and main
   // keeps it click-through while hidden. Reset the hover state so the next mouse move re-reports it.
   setShown(on) {
+    const resume = this.hidden && on;
     this.hidden = !on;
     this.over = false;
     document.body.classList.toggle('qp-hidden', !on);
+    if (!this.cfg) return;
+    // Keep receiving samples while blanked, then evaluate the latest one immediately.
+    clearInterval(this.clock);
+    clearTimeout(this.chatter);
+    if (on) {
+      if (resume) this.tick();
+      this.clock = setInterval(() => this.tick(), 1000);
+      this.scheduleChatter();
+    }
   }
 
   bindPointer() {

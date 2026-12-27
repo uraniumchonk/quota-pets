@@ -6,7 +6,7 @@ window.QP = window.QP || {};
 QP.conditions = {
   source: (v, c) => c.source === v,                                   // "ok" | "offline"
   agentState: (v, c) => [].concat(v).includes(c.agentState),          // working | idle | sleeping | offline
-  idleSecAtLeast: (v, c) => c.agentState !== 'working' && (c.idleSec == null || c.idleSec >= v),
+  idleSecAtLeast: (v, c) => c.agentState !== 'working' && c.idleSec != null && c.idleSec >= v,
   severity: (v, c) => QP.SEV_RANK[c.severity] >= QP.SEV_RANK[v],      // at least this bad
   leftBelow: (v, c) => c.minLeft != null && c.minLeft < v,            // any row with less than v% left
   clickedWithinSec: (v, c) => c.clickedAgo != null && c.clickedAgo <= v,  // the character was clicked recently

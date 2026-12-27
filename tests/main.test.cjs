@@ -76,8 +76,8 @@ async function bootMain(userData, opts = {}) {
     process: opts.platform ? Object.create(process, { platform: { value: opts.platform } }) : process,
     Buffer, AbortController, fetch: opts.fetch,
     Date,
-    setTimeout: opts.setTimeout || setTimeout, clearTimeout,
-    setInterval: () => 0, clearInterval: () => {},
+    setTimeout: opts.setTimeout || setTimeout, clearTimeout: opts.clearTimeout || clearTimeout,
+    setInterval: opts.setInterval || (() => 0), clearInterval: () => {},
     __dirname: APP,
     require: name => {
       if (name === 'electron') return stub.electron;
@@ -236,8 +236,41 @@ test('a save that fails halfway (full disk) leaves the old config.json whole', a
   } } });
   full = true;
   stub.trayHandlers.click();
-  assert.throws(() => menuItem(stub, 'menu.lock').click({ checked: false }), /ENOSPC/);
+  menuItem(stub, 'menu.lock').click({ checked: false });
+  assert.match(last(stub, 'toast'), /Cannot save/);
   assert.equal(readCfg(dir).rail.locked, true);
+  assert.equal(stub.handlers.init().cfg.rail.locked, true);
+});
+
+test('a held destination keeps its old contents and the unsaved draft stays in adjust mode', async () => {
+  const dir = tmpDir();
+  let held = true;
+  const stub = await bootMain(dir, { fs: { renameSync(from, to) {
+    if (held) throw Object.assign(new Error('file in use'), { code: 'EPERM' });
+    fs.renameSync(from, to);
+  } } });
+  stub.handlers.edit({}, true);
+  const draft = structuredClone(stub.handlers.init().cfg);
+  draft.rail.gap = 80;
+  const oldGap = readCfg(dir).rail.gap;
+  stub.handlers.save({}, draft, { lock: true });
+  assert.equal(readCfg(dir).rail.gap, oldGap);
+  assert.equal(stub.handlers.init().editing, true);
+  assert.match(last(stub, 'toast'), /Cannot save.*EPERM/);
+  held = false;
+  stub.handlers.save({}, draft, { lock: true });
+  assert.equal(readCfg(dir).rail.gap, 80);
+  assert.equal(stub.handlers.init().editing, false);
+});
+
+test('Exit adjust (discard) sends back the last saved configuration, just like Esc', async () => {
+  const stub = await bootMain(tmpDir());
+  stub.trayHandlers.click();
+  menuItem(stub, 'menu.adjust').click();
+  stub.trayHandlers.click();
+  menuItem(stub, 'menu.endAdjust').click();
+  assert.equal(last(stub, 'editing'), false);
+  assert.equal(last(stub, 'config').rail.gap, stub.handlers.init().cfg.rail.gap);
 });
 
 const setCfg = (dir, change) => {
@@ -293,6 +326,92 @@ test('a failed quota read is tried again after seconds, not after a whole period
   assert.equal(waits.length, 1, 'no more retries once it answers');
 });
 
+// No sockets or wall-clock waits. Drive the two periodic reads and their timeouts separately.
+async function liveServer(fetch) {
+  const dir = tmpDir(), periods = new Map(), waits = new Map();
+  await bootMain(dir);
+  setCfg(dir, c => { c.server = 'http://pc'; });
+  const stub = await bootMain(dir, {
+    fetch, setInterval(fn, ms) { periods.set(ms, fn); },
+    setTimeout(fn, ms) { waits.set(fn, ms); return fn; }, clearTimeout(fn) { waits.delete(fn); },
+  });
+  stub.trayHandlers.click();
+  return { dir, stub, data: () => stub.handlers.init().data, periods, waits };
+}
+const reply = body => ({ ok: true, json: async () => body });
+
+test('an optional agents failure never invalidates quota; malformed quota keeps the last good sample', async () => {
+  let payload = { quota: { claude: { ok: true } } };
+  const { data, periods, waits } = await liveServer(async url => {
+    if (url.endsWith('/agents')) throw new Error('no agents here');
+    return reply(payload);
+  });
+  await periods.get(20000)();
+  assert.equal(data().error, null);
+  const good = data().quota, at = data().quotaAt;
+  for (payload of [{}, { quota: null }, { quota: [] }]) {
+    await periods.get(60000)();
+    assert.ok(data().error);
+    assert.strictEqual(data().quota, good);
+    assert.equal(data().quotaAt, at);
+    assert.deepEqual([...waits.values()], [5000]);
+  }
+  payload = { quota: {} }; // a valid server with no active plans
+  await periods.get(60000)();
+  assert.equal(data().error, null);
+  assert.deepEqual(data().quota, {});
+  assert.equal(waits.size, 0, 'success also cancels a retry due just after this period');
+});
+
+test('a late reply cannot replace a manual refresh or schedule a retry against another server', async () => {
+  let count = 0, finish, fail;
+  const { dir, stub, data, periods, waits } = await liveServer(async url => {
+    if (url.endsWith('/agents')) return reply({ agents: [] });
+    if (url.endsWith('/refresh')) return { ok: true };
+    if (++count === 1) return new Promise(resolve => { finish = resolve; });
+    if (count === 3) return new Promise((_, reject) => { fail = reject; });
+    return reply({ quota: { n: count } });
+  });
+  await periods.get(60000)();
+  assert.equal(count, 1, 'a slow periodic read does not pile up');
+  await menuItem(stub, 'menu.refresh').click();
+  const reread = [...waits].find(([, ms]) => ms === 1500)[0];
+  waits.delete(reread);
+  await reread();
+  finish(reply({ quota: { n: 1 } }));
+  await tick();
+  assert.equal(data().quota.n, 2);
+  const slow = periods.get(60000)();
+  setCfg(dir, c => { c.server = 'http://new'; });
+  menuItem(stub, 'menu.reload').click();
+  assert.equal(last(stub, 'data').quota, null, 'the renderer drops the previous server immediately');
+  fail(new Error('old server offline'));
+  await slow;
+  await tick();
+  assert.equal(data().quota.n, 4);
+  assert.equal(data().error, null);
+  assert.equal(waits.size, 0);
+});
+
+test('a hung refresh POST times out and still triggers a fresh read', async () => {
+  let n = 0;
+  const { stub, waits, data } = await liveServer(async (url, opts) => {
+    if (url.endsWith('/agents')) return reply({ agents: [] });
+    if (opts.method === 'POST') return new Promise((_, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+    return reply({ quota: { n: ++n } });
+  });
+  const posted = menuItem(stub, 'menu.refresh').click();
+  assert.deepEqual([...waits.values()], [8000]);
+  waits.keys().next().value();
+  await posted;
+  await tick();
+  assert.deepEqual([...waits.values()], [1500]);
+  await waits.keys().next().value();
+  assert.equal(data().quota.n, 2);
+});
+
 test('a monitor that goes away: the strip comes to the main one, and goes back when the monitor returns', async () => {
   const dir = tmpDir();
   await bootMain(dir);
@@ -331,6 +450,49 @@ test('a save keeps the picture version, a replaced picture changes it', async ()
   fs.appendFileSync(path.join(dir, 'pets', 'characters', 'codex', '03_idle.png'), 'x');
   menuItem(stub, 'menu.reload').click();
   assert.notEqual(last(stub, 'config').version, first);
+});
+
+test('a menu change only writes config; a position edit only writes the moved character', async () => {
+  const dir = tmpDir(), written = [];
+  const stub = await bootMain(dir, { fs: { writeFileSync(file, ...args) {
+    written.push(path.relative(path.join(dir, 'pets'), file));
+    fs.writeFileSync(file, ...args);
+  } } });
+  const codex = path.join('characters', 'codex', 'character.json');
+  const file = path.join(dir, 'pets', codex);
+  const outside = JSON.parse(fs.readFileSync(file));
+  outside.agent = 'custom';
+  fs.writeFileSync(file, JSON.stringify(outside)); // just before the delayed watcher
+  stub.trayHandlers.click();
+  menuItem(stub, 'menu.lock').click({ checked: false });
+  assert.deepEqual(written, ['config.json.tmp']);
+  assert.equal(JSON.parse(fs.readFileSync(file)).agent, 'custom');
+  written.length = 0;
+  const next = structuredClone(stub.handlers.init().cfg);
+  next.chars[1].offset.x = 7;
+  stub.handlers.save({}, next);
+  assert.deepEqual(written, [codex + '.tmp']);
+  assert.equal(JSON.parse(fs.readFileSync(file)).offset.x, 7);
+});
+
+test('self-writes do not restart polling, but a real edit immediately after a save is seen', async () => {
+  let notify, flush;
+  const dir = tmpDir();
+  const stub = await bootMain(dir, {
+    fs: { watch(_dir, _opts, listener) { notify = listener; } },
+    setTimeout(fn, ms) { if (ms === 300) flush = fn; },
+  });
+  stub.trayHandlers.click();
+  menuItem(stub, 'menu.lock').click({ checked: false });
+  stub.sent.length = 0;
+  notify('change', 'config.json');
+  assert.ok(flush);
+  flush();
+  assert.deepEqual(stub.sent, []);
+  setCfg(dir, c => { c.pollAgentsSec = 31; });
+  notify('change', 'config.json');
+  flush();
+  assert.equal(last(stub, 'config').pollAgentsSec, 31);
 });
 
 test('bundle upgrade: keeps the agent a character follows; a folder Windows will not rename does not stop the start', async () => {

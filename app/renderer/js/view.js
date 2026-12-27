@@ -40,7 +40,7 @@ QP.View = class {
     this.cfg = cfg;
     // Same pictures as before (a save, a menu choice): keep them. New ones stay blank until decoded.
     const key = JSON.stringify([cfg.version, cfg.chars.map(ch => [ch.base, Object.values(ch.poses || {}).map(p => p && [p.img, p.front])])]);
-    if (key === this.key) { this.placeAll(); return; }
+    if (key === this.key) return;  // App.relayout places both reused and new frames
     this.key = key;
     this.root.innerHTML = '';
 
@@ -62,7 +62,6 @@ QP.View = class {
       preload(e, ch, cfg.version);
       return e;
     });
-    this.placeAll();
   }
 
   placeLedge() {
@@ -103,20 +102,40 @@ QP.View = class {
     if (!wait.length && !e.pending) { this.paintText(i, pose, ctx); return; }
     if (wait.length) e.pending = Promise.all(wait);
     // only the latest paint call draws the text once the pictures are up
-    e.pending.then(() => { if (e.paintSeq === seq) { e.pending = null; this.paintText(i, pose, ctx); } });
+    e.pending.then(() => {
+      if (e !== this.els[i] || e.paintSeq !== seq) return;
+      e.pending = null;
+      this.paintText(i, pose, ctx);
+    });
   }
 
   paintText(i, pose, ctx) {
     const ch = this.cfg.chars[i], e = this.els[i];
-    const t = pose.textBox, st = e.tb.style, k = this.lay.slots[i].s;
-    st.left = t.x * k + 'px'; st.top = t.y * k + 'px'; st.width = t.w * k + 'px'; st.height = t.h * k + 'px';
-    st.transform = `rotate(${t.rotate || 0}deg)`;
-    st.color = t.color || '';
-    st.fontSize = (t.fontSize || 20) * k + 'px';
-    st.fontFamily = t.font || '';
+    const t = pose.textBox, slot = this.lay.slots[i], k = slot.s;
+    // Every relayout (including edits, config changes and zoom) creates fresh slots.
+    // Between layouts only a pose change can move the paper.
+    const moved = e.slot !== slot || e.styledFor !== pose.key;
+    if (moved) {
+      const st = e.tb.style;
+      st.left = t.x * k + 'px'; st.top = t.y * k + 'px'; st.width = t.w * k + 'px'; st.height = t.h * k + 'px';
+      st.transform = `rotate(${t.rotate || 0}deg)`;
+      st.color = t.color || '';
+      st.fontSize = (t.fontSize || 20) * k + 'px';
+      st.fontFamily = t.font || '';
+      e.slot = slot;
+      e.styledFor = pose.key;
+    }
 
+    // Installed characters already have the stock offline message as fixed text. Use it
+    // only when there are no saved numbers. A user's own message still takes precedence.
+    if (pose.key === 'offline' && ctx.source === 'offline' && pose.showQuota &&
+        ctx.worstRow && QP.loc(pose.text) === QP.t('offlineMessage')) {
+      pose = { ...pose, text: null };
+    }
     const html = pose.text ? `<div class="tb-msg">${esc(QP.loc(pose.text))}</div>` : pose.showQuota ? signHtml(ch, ctx, this.cfg.display) : '';
-    e.tb.hidden = !html && !QP.editing;
+    const hidden = !html && !QP.editing;
+    if (e.tb.hidden !== hidden) e.tb.hidden = hidden;
+    if (!moved && html === e.html) return;
     const box = [t.w, t.h, t.fontSize, t.font, k].join();
     if (html === e.html && box === e.box) return;
     if (html !== e.html) e.inner.innerHTML = e.html = html;
@@ -195,8 +214,13 @@ function signHtml(ch, ctx, display) {
   }
   const showLeft = display === 'left';
   const rows = ctx.rows.map(r => {
-    const v = r.used == null ? null : showLeft ? r.left : Math.min(100, Math.round(r.used));
-    return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${r.noLimit ? esc(QP.t('noLimit')) : v == null ? '—' : v + '%'}</em></div>`;
+    const v = showLeft ? r.left : r.used;
+    let label = r.noLimit ? QP.t('noLimit') : '—';
+    if (v != null) {
+      const rounded = Math.round(r.used);
+      label = v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '>99%' : (showLeft ? 100 - rounded : rounded) + '%';
+    }
+    return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${esc(label)}</em></div>`;
   }).join('');
   let foot = '';
   if (ch.footer === 'reset' && ctx.worstRow && ctx.worstRow.resetsAt) {

@@ -23,10 +23,9 @@ const BUNDLED = path.join(__dirname, 'pets');
 let PETS;                       // user copy, editable: %APPDATA%/quota-pets/pets
 let win, tray, cfg;
 let editing = false;
-const noData = () => ({ quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null });
+const noData = () => ({ quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null, agentsError: null });
 let data = noData();
 let timers = [], retry;
-let suppressWatchUntil = 0;
 let binder, shown = true, hideTimer = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -43,11 +42,17 @@ function readJson(p) {
   const text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');   // Notepad and PowerShell may put a BOM first
   try { return JSON.parse(text); } catch (e) { throw new Error(path.basename(p) + ': ' + e.message); }
 }
-// A full disk or a power cut during a save leaves the old file, never half of the new one.
+// Never truncate the original if Windows refuses the rename (for example, a file in use).
 function writeJson(p, value) {
   const text = JSON.stringify(value, null, 2) + '\n';
-  fs.writeFileSync(p + '.tmp', text, { flush: true });
-  try { fs.renameSync(p + '.tmp', p); } catch { fs.writeFileSync(p, text); }   // Windows: another program holds the file
+  const tmp = p + '.tmp';
+  try {
+    fs.writeFileSync(tmp, text, { flush: true });
+    fs.renameSync(tmp, p);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
 }
 
 // A newer bundle (config.json bundleVersion) replaces the user's copy; the old copy is kept as pets.bak-<time>.
@@ -128,32 +133,58 @@ function loadConfig() {
   return c;
 }
 
-function saveConfig(next) {
-  suppressWatchUntil = Date.now() + 1500;
+function topLevel(next) {
   const { chars, version, langResolved, strings, ...top } = next;
-  writeJson(path.join(PETS, 'config.json'), top);
-  for (const ch of chars) {
+  return top;
+}
+
+function writeChanges(next) {
+  // Menu and drag actions change only top-level settings in place. The editor sends a
+  // separate copy. Do not overwrite an unrelated character between a file edit and watch.
+  const top = topLevel(next);
+  if (next === cfg || JSON.stringify(top) !== JSON.stringify(topLevel(cfg)))
+    writeJson(path.join(PETS, 'config.json'), top);
+  for (const ch of next.chars) {
+    const previous = cfg.chars.find(other => other.id === ch.id);
+    if (ch === previous || JSON.stringify(ch) === JSON.stringify(previous)) continue;
     const { id, base, ...rest } = ch;
     writeJson(path.join(PETS, 'characters', id, 'character.json'), rest);
   }
-  cfg = loadConfig();
+}
+
+function saveConfig(next) {
+  try {
+    writeChanges(next);
+    cfg = loadConfig();
+    return true;
+  } catch (e) {
+    // A menu action may already have mutated cfg. Restore what is on disk, leaving
+    // the renderer's draft alone if the user is still adjusting the row.
+    try { cfg = loadConfig(); } catch {}
+    send('toast', t('err.save', { reason: e.code || e.message }));
+    return false;
+  }
 }
 
 function watchPets() {
   let t;
   try {
     fs.watch(PETS, { recursive: true }, () => {
-      if (Date.now() < suppressWatchUntil) return;
       clearTimeout(t);
-      t = setTimeout(reload, 300);
+      t = setTimeout(() => reload({ onlyIfChanged: true }), 300);
     });
   } catch (e) { console.error('watch', e.message); }
 }
 
-function reload() {
+function reload({ onlyIfChanged } = {}) {
   const { server } = cfg;
-  try { cfg = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
+  let next;
+  try { next = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
+  // Compare snapshots so an external edit immediately after our own save still reloads.
+  if (onlyIfChanged && JSON.stringify(next) === JSON.stringify(cfg)) return;
+  cfg = next;
   if (cfg.server !== server) data = noData();
+  if (!data.quotaAt) send('data', data);  // clear the old sign before rendering a new source
   send('config', cfg);
   const lost = (cfg.characters || []).filter(id => !cfg.chars.some(ch => ch.id === id));
   if (lost.length) send('toast', t('err.read', { f: lost.join(', ') + '/character.json' }));
@@ -184,38 +215,68 @@ function demoData() {
 const isDemo = () => !cfg.server || cfg.server === 'demo';
 
 // ---------- data server ----------
-async function getJson(url) {
+// Only one read per endpoint. A manual refresh can supersede a slow read. Check identity
+// even after abort: an old response may already be queued when the server changes.
+const pending = new Map();
+let afterRefresh;
+async function request(name, done, force = false) {
+  if (pending.has(name) && !force) return;
+  pending.get(name)?.abort();
   const ctl = new AbortController();
+  pending.set(name, ctl);
   const t = setTimeout(() => ctl.abort(), 8000);
+  let result, error;
   try {
-    const r = await fetch(url, { signal: ctl.signal });
+    const method = name === 'refresh' ? 'POST' : 'GET';
+    const r = await fetch(cfg.server + '/api/' + name, { method, signal: ctl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return await r.json();
-  } finally { clearTimeout(t); }
+    if (method === 'GET') result = (await r.json())?.[name];
+  } catch (e) { error = String(e.message || e); }
+  finally { clearTimeout(t); }
+  if (pending.get(name) !== ctl) return;
+  pending.delete(name);
+  done(result, error);
 }
 const RETRY_SEC = 5;
-async function pollQuota() {
+function pollQuota(force = false) {
   if (isDemo()) { Object.assign(data, demoData()); send('data', data); return; }
-  const into = data;
-  try { const j = await getJson(cfg.server + '/api/quota'); into.quota = j.quota; into.quotaAt = Date.now(); into.error = null; }
-  catch (e) {
-    into.error = String(e.message || e);
-    // the network comes up some seconds after a login or a wake-up: do not wait a whole period
-    clearTimeout(retry); retry = setTimeout(pollQuota, RETRY_SEC * 1000);
-  }
-  send('data', data);
+  clearTimeout(retry);
+  return request('quota', (quota, error) => {
+    if (quota && typeof quota === 'object' && !Array.isArray(quota)) {
+      data.quota = quota; data.quotaAt = Date.now(); data.error = null;
+    } else {
+      data.error = error || 'Invalid quota response';
+      // The network may come up seconds after a login or a wake-up.
+      retry = setTimeout(pollQuota, RETRY_SEC * 1000);
+    }
+    send('data', data);
+  }, force);
 }
-async function pollAgents() {
+function pollAgents(force = false) {
   if (isDemo()) return;
-  const into = data;
-  try { const j = await getJson(cfg.server + '/api/agents'); into.agents = j.agents; into.agentsAt = Date.now(); }
-  catch (e) { into.error = String(e.message || e); }
-  send('data', data);
+  return request('agents', (agents, error) => {
+    if (Array.isArray(agents)) {
+      data.agents = agents; data.agentsAt = Date.now(); data.agentsError = null;
+    } else data.agentsError = error || 'Invalid agents response';
+    send('data', data);
+  }, force);
+}
+function refresh() {
+  if (isDemo()) return pollQuota();
+  clearTimeout(afterRefresh);
+  // POST is optional. Re-read even after a 404 or timeout.
+  return request('refresh', () => {
+    afterRefresh = setTimeout(() => pollQuota(true), 1500);
+    pollAgents(true);
+  });
 }
 function restartPolling() {
-  timers.forEach(clearInterval); clearTimeout(retry);
+  timers.forEach(clearInterval); clearTimeout(retry); clearTimeout(afterRefresh);
+  for (const ctl of pending.values()) ctl.abort();
+  pending.clear();
   pollQuota(); pollAgents();
-  timers = [setInterval(pollQuota, (isDemo() ? 5 : cfg.pollQuotaSec || 60) * 1000), setInterval(pollAgents, (cfg.pollAgentsSec || 20) * 1000)];
+  timers = [setInterval(pollQuota, (isDemo() ? 5 : cfg.pollQuotaSec || 60) * 1000)];
+  if (!isDemo()) timers.push(setInterval(pollAgents, (cfg.pollAgentsSec || 20) * 1000));
 }
 
 // ---------- window placement ----------
@@ -297,9 +358,10 @@ function applyVisibility() {
 function saveBind(change) {
   cfg.bind = Object.assign({ enabled: false, mode: 'foreground', match: [], hideDelaySec: 0.2 }, cfg.bind);
   change(cfg.bind);
-  saveConfig(cfg);
+  if (!saveConfig(cfg)) return false;
   send('config', cfg);
   applyVisibility();
+  return true;
 }
 
 function ruleLabel(r) {
@@ -311,12 +373,12 @@ function ruleLabel(r) {
 function toggleWindow(w) {
   if (!w) return;
   let bound = false;
-  saveBind(x => {
+  const saved = saveBind(x => {
     const i = x.match.findIndex(r => r.hwnd && Number(r.hwnd) === Number(w.hwnd));
     if (i >= 0) x.match.splice(i, 1);
     else { x.match.push({ hwnd: w.hwnd, process: w.proc, title: w.title }); x.enabled = true; bound = true; }
   });
-  send('toast', t(bound ? 'bind.bound' : 'bind.unbound', { x: `${w.proc || ''} ${String(w.title || '').slice(0, 24)}` }));
+  if (saved) send('toast', t(bound ? 'bind.bound' : 'bind.unbound', { x: `${w.proc || ''} ${String(w.title || '').slice(0, 24)}` }));
 }
 
 function bindMenu() {
@@ -378,9 +440,7 @@ function menu() {
     { label: t('menu.lang'), submenu: [['auto', t('menu.langAuto')], ['zh-TW', '繁體中文'], ['en', 'English']].map(([v, l]) => ({
         label: l, type: 'radio', checked: (cfg.lang || 'auto') === v, click: () => { cfg.lang = v; saveConfig(cfg); tray.setToolTip(t('app.title')); send('config', cfg); } })) },
     { type: 'separator' },
-    { label: t('menu.refresh'), click: async () => {
-        if (!isDemo()) try { await fetch(cfg.server + '/api/refresh', { method: 'POST' }); } catch {}
-        setTimeout(pollQuota, 1500); pollAgents(); } },
+    { label: t('menu.refresh'), click: refresh },
     { label: t('menu.reload'), click: reload },
     { label: t('menu.folder'), click: () => shell.openPath(PETS) },
     { type: 'separator' },
@@ -395,6 +455,7 @@ function setEditing(on) {
   win.setIgnoreMouseEvents(!on, { forward: true });
   if (on) win.focus();
   send('editing', on);
+  if (!on) send('config', cfg);  // discard the renderer's draft, including when leaving from the tray
   if (binder) applyVisibility();
 }
 
@@ -436,11 +497,11 @@ app.whenReady().then(() => {
   ipcMain.on('drag-end', dragEnd);
   ipcMain.on('save', (_e, next, { lock } = {}) => {
     if (lock) next.rail.locked = true;
-    saveConfig(next);
+    if (!saveConfig(next)) { if (!editing) send('config', cfg); return; }
     if (lock) setEditing(false);
-    send('config', cfg);
+    else send('config', cfg);
   });
-  ipcMain.on('edit', (_e, on) => { if (!on) cfg = loadConfig(); setEditing(on); send('config', cfg); });
+  ipcMain.on('edit', (_e, on) => setEditing(on));
 
   binder = new WinBind(app.getPath('userData'), applyVisibility);
   binder.start();

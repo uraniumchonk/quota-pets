@@ -23,6 +23,8 @@ if (!window.host) (function () {
       { id: 'cli:qwen', state: 'working', doing: 'Writing unit tests', last_activity_age_sec: 20 },
     ],
   };
+  if (q.has('offline')) { data.quotaAt -= 181000; data.error = 'preview'; }
+  if (q.has('noagents')) data.agents = null;
   async function loadCfg() {
     const cfg = await (await fetch('../pets/config.json')).json();
     cfg.chars = [];
@@ -36,13 +38,21 @@ if (!window.host) (function () {
     cfg.strings = (await (await fetch('../i18n.json')).json())[cfg.langResolved];
     return cfg;
   }
+  let saved;
   window.host = {
-    init: async () => ({ cfg: await loadCfg(), data, editing: q.has('edit') }),
+    init: async () => {
+      saved = await loadCfg();
+      return { cfg: structuredClone(saved), data, editing: q.has('edit') };
+    },
     on: (ch, fn) => { handlers[ch] = fn; },
     size: (w, h) => { document.title = `size ${w}x${h}`; },
     mask: async () => null,
     hit: () => {}, menu: () => {}, dragStart: () => {}, dragEnd: () => {},
-    save: (cfg) => console.log('save', JSON.stringify(cfg.rail)),
-    edit: () => {},
+    save: (cfg, { lock } = {}) => {
+      saved = structuredClone(cfg);
+      if (lock) { saved.rail.locked = true; handlers.editing(false); }
+      handlers.config(structuredClone(saved));
+    },
+    edit: on => { handlers.editing(on); if (!on) handlers.config(structuredClone(saved)); },
   };
 })();

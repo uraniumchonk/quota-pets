@@ -15,6 +15,7 @@
     "menu.devtools": "開發者工具",
     "menu.quit": "結束",
     "app.title": "額度小人",
+    "offlineMessage": "連不到伺服器",
     "bind.only": "只在綁定的視窗出現",
     "bind.modeFg": "切到綁定的視窗時出現",
     "bind.modeOpen": "綁定的視窗有開著就出現",
@@ -41,6 +42,7 @@
     "state.sleeping": "睡著了",
     "state.offline": "離線",
     "state.unknown": "不明",
+    "time.ltMin": "不到 1 分",
     "time.m": "{m} 分",
     "time.hm": "{h} 小時 {m} 分",
     "time.dh": "{d} 天 {h} 小時",
@@ -65,7 +67,8 @@
     "ed.lock": "鎖定 Enter",
     "ed.cancel": "放棄 Esc",
     "err.start": "開不起來：{e}\n\n檔案在 {dir}。改好它，或把整個資料夾改名（會重新裝一份），再開一次。",
-    "err.read": "{f} 讀不懂"
+    "err.read": "{f} 讀不懂",
+    "err.save": "存檔失敗（{reason}）"
   },
   "en": {
     "menu.adjust": "Adjust…",
@@ -83,6 +86,7 @@
     "menu.devtools": "Developer tools",
     "menu.quit": "Quit",
     "app.title": "Quota Pets",
+    "offlineMessage": "Can't reach the server",
     "bind.only": "Show only with bound windows",
     "bind.modeFg": "Show while a bound window is in front",
     "bind.modeOpen": "Show while a bound window is open",
@@ -109,6 +113,7 @@
     "state.sleeping": "Asleep",
     "state.offline": "Offline",
     "state.unknown": "Unknown",
+    "time.ltMin": "under 1m",
     "time.m": "{m}m",
     "time.hm": "{h}h {m}m",
     "time.dh": "{d}d {h}h",
@@ -133,6 +138,7 @@
     "ed.lock": "Lock Enter",
     "ed.cancel": "Discard Esc",
     "err.start": "Cannot start: {e}\n\nThe files are in {dir}. Repair the file, or rename the whole folder (a new one is installed), then start again.",
-    "err.read": "Cannot read {f}"
+    "err.read": "Cannot read {f}",
+    "err.save": "Cannot save ({reason})"
   }
 }

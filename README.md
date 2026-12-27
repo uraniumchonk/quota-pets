@@ -13,9 +13,8 @@ On a real desktop, over Windows Terminal:
 
 ![quota-pets on a desktop](docs/screenshot.png)
 
-> **Status:** v0.10.2 is the last planned release. Fork it and change anything you like: the repo
-> ships an [AGENTS.md](AGENTS.md) that walks a coding agent through the data backend, characters,
-> poses, rules and layout.
+Forks are welcome. To customize your copy, start with [Customizing characters](#customizing-characters).
+[AGENTS.md](AGENTS.md) covers the backend, poses, rules and layout for coding agents.
 
 ## Features
 
@@ -70,6 +69,9 @@ The bundled characters read these keys:
 | `grok` | gothic twin tails | Week | `grok` × `7d` | `cli:grok` |
 | `qwen` | purple hair | Agent state and `doing` (local model, no quota) | none | `cli:qwen` |
 
+`/api/agents` is optional. Without an activity age the default rules keep quota signs visible.
+After three missed agent polling periods the app clears the old task and shows an unknown state.
+
 When `/api/quota` fails for 3 polling periods in a row, every character switches to its offline
 pose and keeps showing the last known numbers.
 
@@ -88,6 +90,10 @@ Right-click → "Language": System (default; Chinese systems get Traditional Chi
 English), 繁體中文 or English. Stored as `lang` in `config.json` (`auto` / `zh-TW` / `en`).
 
 ### Quota empty pose
+
+The countdown follows the highest usage before rounding. A share between 0 and 1 % reads
+`<1%`, and a share between 99 and 100 % reads `>99%`. When the reset time passes, that row
+shows `—` until the server sends the new window.
 
 When any row on a character's sign reaches the critical threshold, the character switches to its
 crying face. Right-click → "Show the crying face when quota runs out" (on by default) toggles it
@@ -177,7 +183,7 @@ left to right.
 
 Checked top to bottom; the first match picks the pose.
 
-1. Data server unreachable → `offline` (everyday picture, "Can't reach the server")
+1. Data server unreachable → `offline` (last known numbers with an offline note, or "Can't reach the server" if none)
 2. Agent not working, idle for 30 min or more, not clicked in the last 10 s → `idle` (no quota shown)
 3. Any row at 90 % used or more → `critical` (`02_quota_empty`)
 4. Agent working → `working` (`01_working`)
@@ -196,7 +202,7 @@ Every condition in a rule's `if` must hold.
 
 | Condition | Example | Meaning |
 |---|---|---|
-| `source` | `"offline"` | The data server has failed for more than 3 polling periods |
+| `source` | `"offline"` | No successful quota read yet, or 3 quota polling periods since the last success during an outage |
 | `agentState` | `["sleeping", "offline"]` | The agent's state is one of these |
 | `idleSecAtLeast` | `1800` | Not working, and the last activity was at least this many seconds ago |
 | `severity` | `"warning"` | The tightest row is at least this level (thresholds in `config.json`, by used %) |
@@ -274,7 +280,7 @@ still uses the same picture file name.
   Windows only).
 - Browser preview with fake data: `cd app && python3 -m http.server 18777`, then open
   `http://127.0.0.1:18777/renderer/index.html` (`?state=warning|critical|sleep`, `?edit=1`,
-  `?lang=en`).
+  `?lang=en`, `?offline=1` for a lost connection or `?noagents=1` for quota only).
 - `tools/package_win.sh` builds `dist/quota-pets-win-x64.zip` from the official Electron Windows
   build. It needs `curl`, `unzip` and `zip`; with `wine` and `dist/rcedit-x64.exe` it also sets the
   exe icon.

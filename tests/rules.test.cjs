@@ -101,3 +101,31 @@ test('no matching rule: falls back to normal, switch off or on', () => {
   assert.equal(QP.pickPose(ch, criticalCtx(), OFF), 'normal');
   assert.equal(QP.pickPose(ch, criticalCtx({ severity: 'normal' }), OFF), 'normal');
 });
+
+test('the optional agents feed may be absent; only a known idle duration puts the sign away', () => {
+  const now = Date.now(), ch = CHARS[0], quota = { claude: { ok: true, windows: [{ id: '7d', used_pct: 99 }] } };
+  const state = (age, extra = {}) => QP.buildContext(ch, {
+    quota, quotaAt: now, agentsAt: now,
+    agents: [{ id: ch.agent, state: 'idle', last_activity_age_sec: age }], ...extra,
+  }, {}, now);
+  assert.equal(QP.pickPose(ch, state(null, { agents: null })), 'critical');
+  assert.equal(QP.pickPose(ch, state(null)), 'critical');
+  assert.equal(QP.pickPose(ch, state(1799)), 'critical');
+  assert.equal(QP.pickPose(ch, state(1800)), 'idle');
+  assert.equal(QP.pickPose(ch, { ...state(1800), clickedAgo: 5 }), 'critical');
+});
+
+test('failed agents reads let an old task expire after three periods without taking quota offline', () => {
+  const now = Date.now(), ch = CHARS[0];
+  const data = { quotaAt: now, agentsAt: now, agentsError: 'timeout',
+    agents: [null, { id: ch.agent, state: 'working', doing: 'task', last_activity_age_sec: 4 }] };
+  const at = seconds => QP.buildContext(ch, data, { pollAgentsSec: 7 }, now + seconds * 1000);
+  assert.equal(at(20).agentState, 'working');
+  assert.equal(at(21).agentState, 'unknown');
+  assert.equal(at(21).agentDoing, '');
+  assert.equal(at(21).idleSec, null);
+  assert.equal(at(21).source, 'ok');
+  data.agentsAt += 22000;
+  data.agentsError = null;
+  assert.equal(at(23).agentDoing, 'task');
+});

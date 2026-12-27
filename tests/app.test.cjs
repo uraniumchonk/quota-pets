@@ -148,3 +148,29 @@ test('bindPointer: a drag ends when Windows takes the pointer away', () => {
   listeners.pointercancel({ type: 'pointercancel' });
   assert.deepEqual(sent, ['start', 'end'], 'a cancelled press is no click');
 });
+
+test('a delayed zoom save cannot commit a new adjustment or a replacement config', () => {
+  const { sandbox, App } = bootApp();
+  let saveLater, saved = 0, stops = 0;
+  sandbox.setTimeout = f => { saveLater = f; };
+  sandbox.clearTimeout = () => {};
+  sandbox.host = { save: () => saved++ };
+  const app = new App();
+  app.relayout = app.view.say = () => {};
+  app.editor.stop = () => stops++;
+  app.cfg = { rail: {} };
+  app.setZoom(1.1);
+  saveLater();
+  assert.equal(saved, 1);
+  app.setZoom(1.2);
+  sandbox.QP.editing = true;
+  saveLater();
+  assert.equal(saved, 1);
+  app.save(true);
+  assert.equal(stops, 0, 'wait for the main process to confirm a successful lock');
+  sandbox.QP.editing = false;
+  app.setZoom(1.3);
+  app.cfg = { rail: {} };
+  saveLater();
+  assert.equal(saved, 2);
+});
