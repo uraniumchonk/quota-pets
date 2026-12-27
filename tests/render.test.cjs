@@ -164,3 +164,63 @@ test('the picture with the eyes shut stands at its place, shows for a moment, an
   lid.complete = true; v.lid(0, null, 0.25); assert.equal(lid.hidden, true); v.blink(0); assert.equal(seen.size, 0, 'no eyes shut over another pose');
   app.view.els = []; v.blink(3);
 });
+
+function desktop() {
+  const cfg = structuredClone(require('../app/pets/config.json'));
+  cfg.chars = cfg.cast.map(id => ({ id, ...structuredClone(require('../app/pets/characters/' + id + '/character.json')) }));
+  Object.assign(cfg.rail, { anchor: 'free', x: 573, y: 0, zoom: 0.7 });
+  return cfg;
+}
+
+test('125% desktop: all 64 sleep combinations fit the same window, including every bubble', () => {
+  const { QP } = strip(), cfg = desktop(), room = 1920 / 1.25 - 573 - 140;
+  for (const anchor of ['free', 'top-left', 'top-center']) {
+    cfg.rail.anchor = anchor;
+    const full = QP.layout(cfg, null, room);
+    for (let bits = 0; bits < 64; bits++) {
+      const sizes = cfg.chars.map((c, i) => bits & (1 << i) ? c.poses.idle.size : null);
+      const lay = QP.layout(cfg, sizes, room);
+      assert.deepEqual([lay.width, lay.height], [room, full.height], anchor + ' ' + bits);
+      assert.ok(lay.bubbleTop + 60 <= lay.height);
+      assert.ok(lay.slots.every(s => s.left >= 3.999 && s.left + s.w < room && s.top + s.h + 64 <= full.height));
+      if (anchor === 'top-center') {
+        const first = lay.slots[0], last = lay.slots.at(-1);
+        assert.ok(Math.abs(first.left + last.left + last.w - room) < 0.01);
+      }
+      if (bits === 63) assert.equal(lay.z, 0.7);
+      if (!bits) assert.ok(lay.z < 0.7);
+    }
+  }
+});
+
+function movingStrip() {
+  const { app, QP } = strip(), v = app.view;
+  app.cfg = v.cfg = desktop();
+  v.room = 823;
+  const box = () => ({ style: {} });
+  v.root = box();
+  v.ledge = box();
+  v.els = app.cfg.chars.map(ch => ({
+    media: { back: ch.poses.normal.img, front: null }, back: box(), front: box(), lid: box(), bubble: box(),
+    tb: { style: {}, clientWidth: 100 }, inner: { style: {}, scrollWidth: 160 },
+  }));
+  v.placeAll();
+  const show = (i, key) => {
+    const p = QP.resolvePose(v.cfg.chars[i], key);
+    v.els[i].media.back = p.img;
+    v.paint(i, p, app.ctxOf(i));
+  };
+  v.els.forEach((_, i) => show(i, 'normal'));
+  return { app, v, show, QP };
+}
+
+test('a newly arrived pose immediately rescales its neighbours’ paper, type and eyelids in both directions', () => {
+  const { v, show } = movingStrip(), ch = v.cfg.chars[0], e = v.els[0];
+  const geometry = () => [e.tb.style.width, e.lid.style.left, e.tb.style.fontSize];
+  const initial = geometry();
+  show(1, 'idle');
+  const k = v.lay.slots[0].s;
+  assert.deepEqual(geometry(), [ch.textBox.w * k + 'px', ch.poses.normal.blink.x * k + 'px', ch.textBox.fontSize * k / 1.6 + 'px']);
+  show(1, 'normal');
+  assert.deepEqual(geometry(), initial);
+});

@@ -23,26 +23,38 @@ QP.layout = function (cfg, sizes, room) {
   const r = cfg.rail, zoom = r.zoom || 1, chars = cfg.chars, own = sizes || [];
   const L = QP.ledgePx(r);
   const pad = Math.max(0, L.show ? L.overhang : 0) + 4;
-  const long = list => list.reduce((sum, ch, i) => sum + (own[i] || ch.size).w * r.scale * (ch.scale || 1), 0) + (r.gap || 0) * (list.length - 1);
-  const z = room > 0 && chars.length ? Math.min(zoom, Math.max(0.3, (room - 2 * pad) / Math.max(1, long(chars)))) : zoom;
+  // Fit today's row, but reserve a fixed viewport for every combination of poses.
+  // A shorter row can actually be taller: it recovers the user's preferred zoom.
+  let widest = (r.gap || 0) * Math.max(0, chars.length - 1), current = widest, tallest = 1;
+  chars.forEach((ch, i) => {
+    const k = r.scale * (ch.scale || 1), size = own[i] || ch.size;
+    let w = Math.max(size.w, ch.size.w), h = Math.max(size.h, ch.size.h);
+    for (const pose of Object.values(ch.poses || {})) if (pose?.size) {
+      w = Math.max(w, pose.size.w); h = Math.max(h, pose.size.h);
+    }
+    widest += w * k;
+    current += size.w * k;
+    tallest = Math.max(tallest, ((ch.offset.y || 0) + (r.shiftY || 0) + h * k) * zoom);
+  });
+  const fitZoom = length => room > 0 && chars.length ? Math.min(zoom, Math.max(0.3, (room - 2 * pad) / Math.max(1, length))) : zoom;
+  const z = fitZoom(current), width = 2 * pad + widest * fitZoom(widest);
   const gap = (r.gap || 0) * z, shiftY = (r.shiftY || 0) * z;
-  let x = pad, bottom = 0, all = 2 * pad + gap * (chars.length - 1);
+  const center = r.anchor && r.anchor !== 'free' && r.anchor !== 'top-left';
+  let x = center ? (width - current * z) / 2 : pad, bottom = 0;
   const slots = chars.map((ch, i) => {
     const s = r.scale * (ch.scale || 1) * z, size = own[i] || ch.size;
     const w = size.w * s, h = size.h * s;
     const slot = { x, w, h, s, left: x + (ch.offset.x || 0) * z, top: (ch.offset.y || 0) * z + shiftY };
-    bottom = Math.max(bottom, (ch.offset.y || 0) * z + shiftY + ch.size.h * s);
-    all += Math.max(w, ch.size.w * s);
+    bottom = Math.max(bottom, slot.top + h);
     x += w + gap;
     return slot;
   });
-  let width = x - gap + pad;
-  if (all > width) {
-    if (r.anchor && r.anchor !== 'free' && r.anchor !== 'top-left') for (const slot of slots) { slot.x += (all - width) / 2; slot.left += (all - width) / 2; }
-    width = all;
+  if (L.show) {
+    const edge = L.y + (r.shiftY || 0) * zoom + L.height;
+    tallest = Math.max(tallest, edge);
+    bottom = Math.max(bottom, edge * z / zoom);
   }
-  if (L.show) bottom = Math.max(bottom, L.y + shiftY + L.height);
-  return { slots, pad, z, width: Math.ceil(width - 1e-6), height: Math.ceil(Math.max(bottom, 1) + BUBBLE_SPACE), bubbleTop: Math.ceil(bottom) + 4 };
+  return { slots, pad, z, width: Math.ceil(width - 1e-6), height: Math.ceil(tallest) + BUBBLE_SPACE, bubbleTop: Math.ceil(bottom) + 4 };
 };
 
 QP.View = class {
@@ -77,12 +89,12 @@ QP.View = class {
   }
 
   placeLedge() {
-    const r = this.cfg.rail, L = QP.ledgePx(r);
+    const r = this.cfg.rail, L = QP.ledgePx({ ...r, zoom: this.lay.z });
     const s = this.ledge.style;
     this.ledge.hidden = !L.show;
     s.left = (this.lay.pad - L.overhang) + 'px';
     s.width = (this.lay.width - 2 * this.lay.pad + 2 * L.overhang) + 'px';
-    s.top = (L.y + (r.shiftY || 0) * (r.zoom || 1)) + 'px';
+    s.top = (L.y + (r.shiftY || 0) * this.lay.z) + 'px';
     s.height = L.height + 'px';
     s.background = L.img ? `url("${L.img}") center/100% 100%` : L.color;
     s.borderColor = L.img ? 'transparent' : L.edge;
@@ -112,6 +124,12 @@ QP.View = class {
     if (a === b || (!a && !b) || (a && b && a.w === b.w && a.h === b.h)) return;
     e.size = b;
     this.placeAll(true);
+    // The neighbours' images did not change, but their scale may have changed.
+    // Use the paper already on screen, even if their next pose is still decoding.
+    this.els.forEach((other, j) => {
+      if (i !== j && other.paper && other.slot.s !== this.lay.slots[j].s)
+        this.paintText(j, other.paper.pose, other.paper.ctx);
+    });
   }
 
   // pose: from QP.resolvePose; ctx: from QP.buildContext
@@ -135,6 +153,7 @@ QP.View = class {
   paintText(i, pose, ctx) {
     const ch = this.cfg.chars[i], e = this.els[i];
     const t = pose.textBox, slot = this.lay.slots[i], k = slot.s;
+    e.paper = { pose, ctx };
     // Every relayout (including edits, config changes and zoom) creates fresh slots.
     // Between layouts only a pose change can move the paper.
     const moved = e.slot !== slot || e.styledFor !== pose.key;
