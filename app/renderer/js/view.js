@@ -143,7 +143,6 @@ QP.View = class {
       st.left = t.x * k + 'px'; st.top = t.y * k + 'px'; st.width = t.w * k + 'px'; st.height = t.h * k + 'px';
       st.transform = `rotate(${t.rotate || 0}deg)`;
       st.color = t.color || '';
-      st.fontSize = (t.fontSize || 20) * k + 'px';
       st.fontFamily = t.font || '';
       e.slot = slot;
       e.styledFor = pose.key;
@@ -161,7 +160,8 @@ QP.View = class {
     if (e.tb.hidden !== hidden) e.tb.hidden = hidden;
     if (!moved && html === e.html) return;
     const box = [t.w, t.h, t.fontSize, t.font, k].join();
-    if (html === e.html && box === e.box) return;
+    if (html === e.html && box === e.box) return;      // another pose, the same sign: the words stand there, already fitted
+    e.tb.style.fontSize = (t.fontSize || 20) * k + 'px';
     if (html !== e.html) e.inner.innerHTML = e.html = html;
     e.box = box;
     // A long low sign has its room beside a line, not below it: everything stands on one line.

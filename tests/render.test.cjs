@@ -99,6 +99,17 @@ test('a long low sign is one line, a wide one has two rows side by side, a sheet
   assert.doesNotMatch(e.html, /<small>|class="foot"/, 'two rows need the room for themselves');
 });
 
+test('a pose with the same sign keeps the words as they were fitted; a new size, a new text or another sign fits them again', () => {
+  const { app, e, QP } = strip();
+  const ch = app.cfg.chars[0], ctx = app.ctxOf(0), one = QP.resolvePose(ch, 'normal'), box = { ...one.textBox, w: 800, h: 100, fontSize: 90 };
+  let wide = 284; Object.defineProperty(e.inner, 'scrollWidth', { get: () => wide });      // twice as long as the sign: half as large
+  const paint = (key, over = {}) => { app.view.paintText(0, { ...one, key, blink: null, textBox: { ...box, ...over } }, ctx); return e.tb.style.fontSize; };
+  const fitted = paint('warning');
+  assert.equal(fitted, 100 * 0.86 * 0.24 / 2 + 'px');
+  assert.equal(paint('pat'), fitted, 'patted'); assert.equal(paint('working'), fitted, 'at work'); assert.equal(paint('normal'), fitted, 'and back');
+  wide = 100; assert.equal(paint('pat', { w: 900 }), 100 * 0.86 * 0.24 + 'px');
+});
+
 test('somebody asleep takes the room of her small picture; the others move up and the window keeps its size', () => {
   const { app, QP } = strip();
   const ch = id => ({ id, size: { w: 1000, h: 750 }, offset: { x: 0, y: 0 } });

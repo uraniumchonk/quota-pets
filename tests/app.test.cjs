@@ -106,6 +106,18 @@ test('tick: ctx numbers and severity are unchanged by the switch', () => {
   }
 });
 
+test('a click: she says what belongs to the pose she takes, and what fits the moment when the click has no pose', () => {
+  const { sandbox, App } = bootApp();
+  sandbox.setTimeout = () => 1; sandbox.clearTimeout = () => {};
+  const app = new App(), said = [];
+  const ch = { rules: [{ pose: 'normal' }], poses: { normal: {}, pat: {} }, quota: [], lines: { normal: ['hello'], pat: ['purr'] }, click: { say: true, pose: 'pat', ms: 10 } };
+  app.cfg = { chars: [ch, { ...ch, click: { say: true } }], rail: {}, bubble: {} };
+  app.data = { quota: {}, agents: [] };
+  app.view.build(app.cfg); app.view.say = (i, text) => said.push([i, text]);
+  app.react(0); app.react(1);
+  assert.deepEqual(said, [[0, 'purr'], [1, 'hello']]);
+});
+
 test('setShown / bindPointer: a blanked strip never reports a hover hit, and showing again re-reports it', () => {
   const { sandbox, App } = bootApp();
   const listeners = {};

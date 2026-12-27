@@ -80,11 +80,11 @@ class App {
     });
   }
 
-  say(i) {
+  say(i, pose) {     // pose: the one she is about to take
     const ch = this.cfg.chars[i];
     const L = ch.lines || {};
     const pick = v => { v = QP.loc(v); return Array.isArray(v) && v.length ? v : null; };
-    const lines = pick(L[this.view.els[i].lastPose]) || pick(L.normal) || [];
+    const lines = pick(L[pose]) || pick(L[this.view.els[i].lastPose]) || pick(L.normal) || [];
     if (lines.length) this.view.say(i, lines[Math.floor(Math.random() * lines.length)], (this.cfg.bubble || {}).showSec);
   }
 
@@ -92,7 +92,7 @@ class App {
     const c = this.cfg.chars[i].click || {};
     (this.clickedAt = this.clickedAt || {})[i] = Date.now();
     this.tick();
-    if (c.say !== false) this.say(i);
+    if (c.say !== false) this.say(i, c.pose);
     if (c.pose) {
       this.forcePose[i] = c.pose; this.tick();
       setTimeout(() => { if (this.forcePose[i] === c.pose) { delete this.forcePose[i]; this.tick(); } }, c.ms || 1500);
