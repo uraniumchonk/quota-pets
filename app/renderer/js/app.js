@@ -22,7 +22,7 @@ class App {
     host.on('config', c => this.setConfig(c));
     host.on('data', d => { this.data = d; this.tick(); });
     host.on('toast', text => { const i = this.cfg.chars.length ? 0 : -1; if (i >= 0) this.view.say(i, text, 3); });
-    host.on('editing', on => { on ? this.editor.start() : this.editor.stop(); this.over = false; this.relayout(); });
+    host.on('editing', on => { this.cancelPress?.(); on ? this.editor.start() : this.editor.stop(); this.over = false; this.relayout(); });
     if (editing) { this.editor.start(); this.relayout(); }
     this.bindPointer();
     this.bindWheel();
@@ -188,6 +188,7 @@ class App {
   setShown(on) {
     const resume = this.hidden && on;
     this.hidden = !on;
+    if (!on) this.cancelPress?.();
     this.over = false;
     document.body.classList.toggle('qp-hidden', !on);
     if (!this.cfg) return;
@@ -215,18 +216,18 @@ class App {
     document.addEventListener('contextmenu', e => { e.preventDefault(); host.menu(); });
 
     document.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || down || this.hidden) return;
       const h = this.hitAt(e.clientX, e.clientY);
       if (h && h.part === 'panel') return;
       if (!h && !QP.editing) return;
       const i = h ? h.i : this.editor.sel.i;
       const part = h ? h.part : 'all';
-      down = { x: e.screenX, y: e.screenY, i, part, moved: false, dragging: false };
+      down = { id: e.pointerId, x: e.screenX, y: e.screenY, i, part, moved: false, dragging: false };
       if (QP.editing) this.editor.select(i, part);
       e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
     });
     document.addEventListener('pointermove', e => {
-      if (!down) return;
+      if (!down || down.id !== e.pointerId) return;
       const dx = e.screenX - down.x, dy = e.screenY - down.y;
       if (!down.moved && Math.hypot(dx, dy) < 4) return;
       down.moved = true;
@@ -234,13 +235,16 @@ class App {
       else if (!down.dragging && !this.cfg.rail.locked) { down.dragging = true; document.body.classList.add('dragging'); host.dragStart(); }
     });
     const up = e => {
-      if (!down) return;
+      if (!down || (e.pointerId != null && down.id !== e.pointerId)) return;
       if (down.dragging) { host.dragEnd(); document.body.classList.remove('dragging'); }
       else if (e.type === 'pointerup' && !down.moved && !QP.editing && down.i != null) this.react(down.i);
       down = null;
     };
     document.addEventListener('pointerup', up);
     document.addEventListener('pointercancel', up);   // Windows took the pointer away: no pointerup comes
+    document.addEventListener('lostpointercapture', up);
+    this.cancelPress = () => up({});
+    window.addEventListener('blur', this.cancelPress);
   }
 }
 

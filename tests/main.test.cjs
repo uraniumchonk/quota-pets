@@ -60,7 +60,7 @@ function makeElectronStub(userData, opts) {
     },
     globalShortcut: { unregisterAll() {}, register: key => calls.push(['hotkey', key]) },
   };
-  return { electron, sent, calls, handlers, trayHandlers, screenHandlers, getMenuTemplate: () => menuTemplate };
+  return { electron, window: win, sent, calls, handlers, trayHandlers, screenHandlers, getMenuTemplate: () => menuTemplate };
 }
 
 // Boot the real main.cjs against a throwaway userData dir.
@@ -78,7 +78,7 @@ async function bootMain(userData, opts = {}) {
     Buffer, AbortController, fetch: opts.fetch,
     Date,
     setTimeout: opts.setTimeout || setTimeout, clearTimeout: opts.clearTimeout || clearTimeout,
-    setInterval: opts.setInterval || (() => 0), clearInterval: () => {},
+    setInterval: opts.setInterval || (() => 0), clearInterval: opts.clearInterval || (() => {}),
     __dirname: APP,
     require: name => {
       if (name === 'electron') return stub.electron;
@@ -641,4 +641,40 @@ test('upgrade: failed publication rolls back, even a second failure is recoverab
     assert.equal(backup.length, 1);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, backup[0], 'config.json'))), old);
   }
+});
+
+test('a second press, a size report and a lost foreground during a drag cannot leave a timer or snap back', async () => {
+  const dir = tmpDir(), running = new Set();
+  await bootMain(dir);
+  setCfg(dir, c => { c.rail.locked = false; });
+  let hide;
+  const stub = await bootMain(dir, {
+    shouldShow: () => false,
+    setTimeout(fn, ms) { if (ms === 200) hide = fn; },
+    setInterval(fn, ms) { const timer = { fn }; if (ms === 16) running.add(timer); return timer; },
+    clearInterval(fn) { running.delete(fn); },
+  });
+  const { size, hit, 'drag-start': start, 'drag-end': end } = stub.handlers;
+  hit({}, true);
+  start(); start();
+  assert.equal(running.size, 1);
+  stub.electron.screen.getCursorScreenPoint = () => ({ x: 100, y: 200 });
+  size({}, 400, 250);
+  assert.deepEqual(stub.calls.at(-1), ['setBounds', 100, 200]);
+  hit({}, false);
+  assert.equal(stub.calls.filter(c => c[0] === 'setIgnoreMouseEvents').at(-1)[1], false);
+  stub.onBind(); hide();
+  assert.equal(running.size, 0);
+  assert.equal(stub.calls.filter(c => c[0] === 'setIgnoreMouseEvents').at(-1)[1], true);
+  end(); start();
+  assert.equal(running.size, 0, 'a delayed drag-start from the blank page is ignored');
+});
+
+test('an unchanged size report skips the native resize', async () => {
+  const stub = await bootMain(tmpDir());
+  stub.handlers.size({}, 800, 230);
+  stub.window.getSize = () => [800, 230];
+  stub.window.getPosition = () => [560, 0];
+  stub.handlers.size({}, 800, 230);
+  assert.equal(stub.calls.filter(c => c[0] === 'setBounds').length, 1);
 });

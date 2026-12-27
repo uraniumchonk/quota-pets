@@ -348,17 +348,23 @@ function spot([w, h]) {
   return { x, y, room: Math.round(r.anchor === 'free' || r.anchor === 'top-left' ? b.x + b.width - x - keep : b.width - 2 * keep) };
 }
 function place(size) {
+  if (drag) return dragTick(size);
   const [w, h] = size = size || win.getSize();
   const at = spot(size);
-  win.setBounds({ x: Math.round(at.x), y: Math.round(at.y), width: Math.round(w), height: Math.round(h) });
+  const x = Math.round(at.x), y = Math.round(at.y);
+  const [px, py] = win.getPosition(), [pw, ph] = win.getSize();
+  if (x !== px || y !== py || w !== pw || h !== ph)
+    win.setBounds({ x, y, width: w, height: h });
   if (at.room !== room) send('room', room = at.room);
 }
 
 let drag = null;
-function dragTick() {
+function dragTick(size) {
   if (!drag) return;
   const p = screen.getCursorScreenPoint();
-  const [w, h] = win.getSize();
+  if (!size && p.x === drag.x && p.y === drag.y) return;
+  drag.x = p.x; drag.y = p.y;
+  const [w, h] = size || win.getSize();
   win.setBounds({ x: p.x - drag.dx, y: p.y - drag.dy, width: w, height: h });
 }
 function dragEnd() {
@@ -392,6 +398,7 @@ function dragEnd() {
 // not running (measured 2026-11-25), so it is not a reason for this rule.
 function setShown(on) {
   shown = on;
+  if (!on) dragEnd();
   if (!on && !editing) win.setIgnoreMouseEvents(true, { forward: true });
   send('shown', on);
 }
@@ -520,6 +527,7 @@ function menu() {
   ]);
 }
 function setEditing(on) {
+  if (on) dragEnd();
   editing = on;
   win.setIgnoreMouseEvents(!on, { forward: true });
   if (on) win.focus();
@@ -555,10 +563,10 @@ app.whenReady().then(() => {
   ipcMain.handle('init', () => ({ cfg, data, editing, shown, room: room = spot(win.getSize()).room }));
   ipcMain.handle('mask', (_e, url) => { try { return alphaMask(url); } catch { return null; } });
   ipcMain.on('size', (_e, w, h) => place([Math.ceil(w), Math.ceil(h)]));
-  ipcMain.on('hit', (_e, over) => { if (!editing) win.setIgnoreMouseEvents(!(over && shown), { forward: true }); });
+  ipcMain.on('hit', (_e, over) => { if (!editing && !drag) win.setIgnoreMouseEvents(!(over && shown), { forward: true }); });
   ipcMain.on('menu', () => menu().popup({ window: win }));
   ipcMain.on('drag-start', (_e, cx, cy) => {
-    if (cfg.rail.locked || editing) return;
+    if (drag || !shown || cfg.rail.locked || editing) return;
     const [x, y] = win.getPosition();
     const p = screen.getCursorScreenPoint();
     drag = { dx: p.x - x, dy: p.y - y, timer: setInterval(dragTick, 16) };

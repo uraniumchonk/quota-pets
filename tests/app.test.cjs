@@ -186,3 +186,28 @@ test('a delayed zoom save cannot commit a new adjustment or a replacement config
   saveLater();
   assert.equal(saved, 2);
 });
+
+test('losing capture or blanking during a press ends the drag exactly once and never pats', () => {
+  const { sandbox, App } = bootApp(), listeners = {}, sent = [];
+  sandbox.document.addEventListener = (name, fn) => { listeners[name] = fn; };
+  sandbox.document.body = { classList: { add() {}, remove() {}, toggle() {} } };
+  sandbox.clearInterval = sandbox.clearTimeout = () => {};
+  sandbox.host = { hit() {}, dragStart: () => sent.push('start'), dragEnd: () => sent.push('end') };
+  const app = new App();
+  app.cfg = { rail: { locked: false } };
+  app.hitAt = () => ({ i: 0, part: 'img' });
+  app.react = () => sent.push('pat');
+  app.bindPointer();
+  const press = { button: 0, pointerId: 1, screenX: 0, screenY: 0, target: {} };
+  const drag = () => { listeners.pointerdown(press); listeners.pointermove({ ...press, screenX: 5 }); };
+  drag();
+  listeners.pointerup({ type: 'pointerup', pointerId: 2 });
+  assert.deepEqual(sent, ['start'], 'a different pointer cannot end this drag');
+  listeners.lostpointercapture({ type: 'lostpointercapture', pointerId: 1 });
+  assert.deepEqual(sent, ['start', 'end']);
+  drag(); app.setShown(false);
+  assert.deepEqual(sent, ['start', 'end', 'start', 'end']);
+  listeners.pointerdown(press);
+  listeners.pointerup({ type: 'pointerup', pointerId: 1 });
+  assert.deepEqual(sent, ['start', 'end', 'start', 'end']);
+});
