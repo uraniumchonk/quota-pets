@@ -335,16 +335,23 @@ let room = 0;
 function spot([w, h]) {
   const r = cfg.rail;
   const all = screen.getAllDisplays();
-  let { x, y } = r;
   const free = r.anchor === 'free';
-  // a free position on a monitor that is gone: top centre until the monitor is back
-  if (!free || !all.some(({ bounds: b }) => x < b.x + b.width && x + w > b.x && y < b.y + b.height && y + h > b.y)) {
-    const a = anchorPos(r.anchor, w, all.find(d => d.id === r.display) || screen.getPrimaryDisplay());
-    x = a.x + (free ? 0 : r.x); y = a.y + (free ? 0 : r.y);
-  }
-  const b = (all.find(({ bounds: s }) => x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height) || screen.getPrimaryDisplay()).bounds;
+  // Choose the display by the saved point, never by the current width. Otherwise
+  // growing the window can put it back on a disconnected screen to the left.
+  const at = free && all.find(({ bounds: b }) =>
+    r.x >= b.x && r.x < b.x + b.width && r.y >= b.y && r.y < b.y + b.height);
+  const display = at || all.find(d => d.id === r.display) || screen.getPrimaryDisplay();
+  const b = display.bounds, a = anchorPos(r.anchor, w, display);
+  const dx = free ? 0 : r.x;
+  let x = at ? r.x : a.x + dx;
+  const y = Math.max(b.y, Math.min(at ? r.y : a.y + (free ? 0 : r.y), b.y + b.height - h));
   const keep = y - b.y < 40 ? BUTTONS : 0;
-  return { x, y, room: Math.round(r.anchor === 'free' || r.anchor === 'top-left' ? b.x + b.width - x - keep : b.width - 2 * keep) };
+  const right = b.x + b.width - keep;
+  const available = at || r.anchor === 'top-left' ? right - x : b.width - 2 * Math.max(-dx, dx + keep);
+  // The minimum zoom (or the editor) can still be wider. Move only this
+  // window, never the saved point or the room used to compute the next size.
+  x = Math.max(b.x, Math.min(x, right - w));
+  return { x, y, room: Math.max(1, Math.round(available)) };
 }
 // A stationary mouse produces no move event when the strip comes back under it.
 function reportCursor() {

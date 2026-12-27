@@ -44,7 +44,7 @@ function makeElectronStub(userData, opts) {
     BrowserWindow: function () { return win; },
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on: (ch, fn) => { handlers[ch] = fn; } },
     screen: {
-      getAllDisplays: () => opts.displays || [display], getPrimaryDisplay: () => display,
+      getAllDisplays: () => opts.displays || [display], getPrimaryDisplay: () => opts.displays?.[0] || display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }),
       getDisplayNearestPoint: () => display,
       on: (ev, fn) => { screenHandlers[ev] = fn; },
@@ -759,4 +759,45 @@ test('a cast toggle does not cancel an in-flight manual refresh or restart the l
   assert.equal(reads.length, before);
   assert.deepEqual([...waits.values()], [1500]);
   assert.equal(last(stub, 'config').chars.length, 5);
+});
+
+test('125% screen: a free position reserves the buttons even when the minimum zoom no longer fits', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const home = { id: 1, bounds: { x: 0, y: 0, width: 1536, height: 864 } };
+  const opts = { displays: [home] };
+  const free = x => setCfg(dir, c => Object.assign(c.rail, { display: 1, anchor: 'free', zoom: 0.7, x, y: 0 }));
+  free(573);
+  let stub = await bootMain(dir, opts);
+  const at = () => stub.calls.filter(c => c[0] === 'setBounds').at(-1).slice(1);
+  assert.equal(stub.handlers.init().room, 823);
+  stub.handlers.size({}, 823, 207);
+  assert.deepEqual(at(), [573, 0]);
+  for (const x of [1300, 1450]) {
+    free(x);
+    stub = await bootMain(dir, opts);
+    const room = stub.handlers.init().room;
+    assert.ok(room > 0 && room <= 96);
+    stub.handlers.size({}, 449, 207);
+    assert.deepEqual(at(), [1396 - 449, 0]);
+    assert.equal(readCfg(dir).rail.x, x);
+    assert.equal(stub.sent.filter(c => c[0] === 'room').length, 0);
+  }
+});
+
+test('a missing monitor on the left cannot reclaim the row when the initial width grows past the join', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  setCfg(dir, c => Object.assign(c.rail, { display: 2, anchor: 'free', x: -800, y: 0 }));
+  const opts = { displays: [{ id: 1, bounds: { x: 0, y: 0, width: 1536, height: 864 } }] };
+  const stub = await bootMain(dir, opts);
+  assert.equal(stub.handlers.init().room, 1536 - 280);
+  const at = () => stub.calls.filter(c => c[0] === 'setBounds').at(-1).slice(1);
+  stub.handlers.size({}, 1036, 207);
+  assert.deepEqual(at(), [250, 0]);
+  assert.equal(stub.sent.filter(c => c[0] === 'room').length, 0);
+  opts.displays.push({ id: 2, bounds: { x: -1536, y: 0, width: 1536, height: 864 } });
+  stub.screenHandlers['display-added']();
+  assert.deepEqual(at(), [-800, 0]);
+  assert.equal(last(stub, 'room'), 660);
 });
