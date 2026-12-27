@@ -25,13 +25,15 @@ if (!window.host) (function () {
       { id: 'cli:qwen', state: 'working', doing: 'Writing unit tests', last_activity_age_sec: 20 },
       { id: 'cli:antigravity', state: 'working', last_activity_age_sec: 9 },
       { id: 'cli:vibe', state: 'idle', last_activity_age_sec: 300 },
-      { id: 'local:main', state: 'working', doing: 'Qwen4 35B-A3B｜2 件在跑', last_activity_age_sec: 4 },
+      { id: 'local:main', state: 'working', doing: '2 件在跑｜Qwen4 35B-A3B', last_activity_age_sec: 4 },
     ],
   };
   if (q.has('offline')) { data.quotaAt -= 181000; data.error = 'preview'; }
   if (q.has('noagents')) data.agents = null;
   // ?all=working|idle|sleeping: everybody in one state
   if (q.has('all')) for (const a of data.agents || []) Object.assign(a, { state: q.get('all'), last_activity_age_sec: q.get('all') === 'sleeping' ? 9000 : 5 });
+  // ?awake=cli:claude,cli:codex: these are at work, everybody else is asleep
+  if (q.has('awake')) for (const a of data.agents || []) { const up = q.get('awake').split(',').includes(a.id); Object.assign(a, { state: up ? 'working' : 'sleeping', last_activity_age_sec: up ? 5 : 9000 }); }
   async function loadCfg() {
     const cfg = await (await fetch('../pets/config.json')).json();
     cfg.chars = [];

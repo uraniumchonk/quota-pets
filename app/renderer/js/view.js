@@ -263,8 +263,10 @@ QP.numbers = function (ctx, display) {
 
 function signHtml(ch, ctx, display, long) {
   if (!ctx.rows.length) {
-    const st = QP.stateLabel(ctx.agentState);
-    return `<div class="tb-msg"><b>${esc(st)}</b>${ctx.agentDoing ? `<small>${esc(ctx.agentDoing.slice(0, 22))}</small>` : ''}</div>`;
+    // "2 running｜Qwen4 35B": what stands before the bar is the large line, instead of the bare state
+    const said = ctx.agentDoing.split('｜'), large = said.length > 1 ? said.shift() : QP.stateLabel(ctx.agentState);
+    const small = said.join('｜').slice(0, 26);
+    return `<div class="tb-msg"><b>${esc(large)}</b>${small ? `<small>${esc(small)}</small>` : ''}</div>`;
   }
   const showLeft = display === 'left';
   const rows = ctx.rows.map(r => {
