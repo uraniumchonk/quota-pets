@@ -22,9 +22,9 @@
   "footer": "reset",
   "textBox": {
     "x": 52,
-    "y": 636,
+    "y": 622,
     "w": 706,
-    "h": 76,
+    "h": 102,
     "rotate": 0,
     "fontSize": 92,
     "color": "#4a3440"
@@ -34,9 +34,9 @@
       "img": "normal.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -61,9 +61,9 @@
       "img": "working.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -73,9 +73,9 @@
       "img": "critical.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -85,9 +85,9 @@
       "img": "pat.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -97,9 +97,9 @@
       "img": "warning.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"
@@ -109,9 +109,9 @@
       "img": "offline.png",
       "textBox": {
         "x": 52,
-        "y": 636,
+        "y": 622,
         "w": 706,
-        "h": 76,
+        "h": 102,
         "rotate": 0,
         "fontSize": 92,
         "color": "#4a3440"

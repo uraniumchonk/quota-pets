@@ -70,7 +70,8 @@ quota numbers onto it. Somebody asleep has no sign and a small picture of her ow
 - Changing bundled `pets/` content: raise `bundleVersion` in `app/pets/config.json`. On start the
   app builds the new folder beside the user's (`pets.new-…`), carries over and swaps the two whole;
   the old one stays as `pets.bak-<time>` (`installPets`, `carryOver`). What comes along: the user's placement, zoom, binding, server, choice of characters and per-character agent, offsets
-  and text boxes; what was tuned to other pictures (`redrawn`) stays behind,
+  and text boxes that differ from `shipped.json` (the character as the build brought it, written beside each copy
+  by `install`; so a box you change here reaches everybody who had left it alone); what was tuned to other pictures (`redrawn`) stays behind,
   and a character that no bundle has is the user's own and moves over whole
   (`carryOver` in `main.cjs`). Extend `carryOver` when you add a user-tunable field.
 - Pose pictures are cached per frame (`mediaEl` in `view.js`) and switched with the `off` class

@@ -184,6 +184,29 @@ test('bundle upgrade carryOver: keeps other tuning; the used-up pose, which now 
   assert.equal(readCfg(dir).showQuotaEmptyPose, false);
 });
 
+test('an upgrade takes along the boxes the user moved; the ones left as they were shipped follow the new build', async () => {
+  const dir = tmpDir();
+  await bootMain(dir);
+  const at = (id, name) => path.join(dir, 'pets', 'characters', id, name), read = (id, name = 'character.json') => JSON.parse(fs.readFileSync(at(id, name), 'utf8'));
+  const shipped = id => JSON.parse(fs.readFileSync(path.join(BUNDLED, 'characters', id, 'character.json'), 'utf8'));
+  assert.deepEqual(read('codex', 'shipped.json'), shipped('codex'));
+  // As if an earlier build had brought lower boxes; one of them the user has moved, and codex follows another agent.
+  for (const id of ['codex', 'neon']) for (const name of ['shipped.json', 'character.json']) {
+    const c = read(id, name);
+    for (const b of [c, ...Object.values(c.poses)]) if (b.textBox) b.textBox.h = 50;
+    if (name === 'character.json') { if (id === 'neon') c.poses.normal.textBox.x += 9; else c.agent = 'cli:mine'; }
+    fs.writeFileSync(at(id, name), JSON.stringify(c));
+  }
+  const newer = { readFileSync: (p, ...a) => (p === path.join(BUNDLED, 'config.json') ? JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), bundleVersion: VERSION + 1 }) : fs.readFileSync(p, ...a)) };
+  await bootMain(dir, { fs: newer });
+  const { agent, ...codex } = read('codex'), { agent: _, ...fresh } = shipped('codex');
+  assert.deepEqual(codex, fresh); assert.equal(agent, 'cli:mine');
+  const neon = read('neon'), box = shipped('neon').poses.normal.textBox;
+  assert.deepEqual(neon.poses.normal.textBox, { ...box, x: box.x + 9, h: 50 }, 'moved by hand: stays as it is');
+  assert.deepEqual(neon.poses.working, shipped('neon').poses.working);
+  assert.deepEqual(read('codex', 'shipped.json'), shipped('codex'), 'the next upgrade compares with this build');
+});
+
 test('window binding: hiding blanks the page and never hides or reshows the native window', async () => {
   const dir = tmpDir();
   let want = true;

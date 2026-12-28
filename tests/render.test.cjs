@@ -35,7 +35,7 @@ function strip() {
   const e = {
     media: { back: ch.poses.normal.img, front: null }, back: { append() {} },
     tb: { style, clientHeight: 60, clientWidth: 142 },
-    inner: { style: {}, scrollHeight: 40, scrollWidth: 125, set innerHTML(v) { counts.html++; } },
+    inner: { style: {}, scrollHeight: 40, scrollWidth: 125, offsetHeight: 20, set innerHTML(v) { counts.html++; } },
   };
   app.view.els = [e];
   app.tick();
@@ -94,9 +94,10 @@ test('a long low sign is one line, a wide one has two rows side by side, a sheet
   assert.equal(paint(590, 250, two), 'tb-in');
   assert.match(e.html, /class="foot"/, 'the small print stands below');
   assert.equal(paint(850, 120, one), 'tb-in line');
-  assert.match(e.html, /<small>↻ 1h 5\dm<\/small>|<small>↻ 2h 0m<\/small>/, 'one row: when it starts again, at the end of the line');
+  assert.match(e.html, /<span class="mid"><span class="bar"><i [^>]*><\/i><\/span><small>↻ (1h 5\dm|2h 0m)<\/small><\/span><em>/, 'one row: the bar between the words, and under it when it starts again');
+  assert.equal(e.html.split('↻').length, 2, 'said once');
   assert.equal(paint(850, 120, two), 'tb-in line');
-  assert.doesNotMatch(e.html, /<small>|class="foot"/, 'two rows need the room for themselves');
+  assert.doesNotMatch(e.html, /<small>|class="foot"|class="mid"/, 'two rows need the room for themselves');
 });
 
 test('a pose with the same sign keeps the words as they were fitted; a new size, a new text or another sign fits them again', () => {
@@ -108,6 +109,7 @@ test('a pose with the same sign keeps the words as they were fitted; a new size,
   assert.equal(fitted, 100 * 0.86 * 0.24 / 2 + 'px');
   assert.equal(paint('pat'), fitted, 'patted'); assert.equal(paint('working'), fitted, 'at work'); assert.equal(paint('normal'), fitted, 'and back');
   wide = 100; assert.equal(paint('pat', { w: 900 }), 100 * 0.86 * 0.24 + 'px');
+  e.inner.offsetHeight = 100 * 0.24 * 1.25; assert.equal(paint('working', { w: 901 }), 100 * 0.86 * 0.24 / 1.25 + 'px', 'bars under the words: higher than the sign, so smaller');
 });
 
 test('somebody asleep takes the room of her small picture; the others move up and the window keeps its size', () => {
@@ -202,7 +204,7 @@ function movingStrip() {
   v.ledge = box();
   v.els = app.cfg.chars.map(ch => ({
     media: { back: ch.poses.normal.img, front: null }, back: box(), front: box(), lid: box(), bubble: box(),
-    tb: { style: {}, clientWidth: 100 }, inner: { style: {}, scrollWidth: 160 },
+    tb: { style: {}, clientWidth: 100 }, inner: { style: {}, scrollWidth: 160, offsetHeight: 10 },
   }));
   v.placeAll();
   const show = (i, key) => {

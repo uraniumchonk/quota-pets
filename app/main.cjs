@@ -4,6 +4,7 @@ const { app, BrowserWindow, dialog, ipcMain, screen, Menu, Tray, shell, nativeIm
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
+const { isDeepStrictEqual } = require('util');
 const { WinBind } = require('./winbind.cjs');
 const STR = require('./i18n.json');
 
@@ -38,6 +39,14 @@ function copyDir(src, dst) {
     if (e.isDirectory()) copyDir(s, d); else if (!fs.existsSync(d)) fs.copyFileSync(s, d);
   }
 }
+// Beside each character lies shipped.json, as this build brought it: the next upgrade sees by it what the user changed.
+function install(dst) {
+  copyDir(BUNDLED, dst);
+  for (const id of fs.readdirSync(path.join(BUNDLED, 'characters'))) {
+    const to = path.join(dst, 'characters', id, 'shipped.json');
+    if (!fs.existsSync(to)) fs.copyFileSync(path.join(BUNDLED, 'characters', id, 'character.json'), to);
+  }
+}
 function readJson(p) {
   const text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');   // Notepad and PowerShell may put a BOM first
   try { return JSON.parse(text); } catch (e) { throw new Error(path.basename(p) + ': ' + e.message); }
@@ -65,13 +74,13 @@ function installPets() {
   const bundled = readJson(path.join(BUNDLED, 'config.json')).bundleVersion || 1;
   let mine = 0;
   try { mine = readJson(path.join(PETS, 'config.json')).bundleVersion || 1; } catch {}
-  if (!mine || mine >= bundled) { copyDir(BUNDLED, PETS); return; }
+  if (!mine || mine >= bundled) { install(PETS); return; }
 
   let stage;
   try {
     if (fs.existsSync(previous)) archive();   // interrupted after publication
     stage = fs.mkdtempSync(PETS + '.new-');
-    copyDir(BUNDLED, stage);
+    install(stage);
     carryOver(PETS, stage);
     fs.renameSync(PETS, previous);
     try {
@@ -92,6 +101,7 @@ function installPets() {
 
 // Keep the user's tuning across a bundle upgrade: placement, size, binding, and each
 // character's offset / scale / text boxes (a pose's box only when its image file is unchanged).
+// What stands there as it was shipped is nobody's tuning: there the new build knows better.
 function carryOver(bak, dest) {
   const oldTop = readJson(path.join(bak, 'config.json'));
   const top = readJson(path.join(dest, 'config.json'));
@@ -121,15 +131,18 @@ function carryOver(bak, dest) {
     const f = path.join(dest, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
     if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
-    if (old.agent && !(redrawn && id === 'qwen' && old.agent === 'cli:qwen')) ch.agent = old.agent;
+    let was = null;   // copies made before v12 have none: all their numbers come along
+    try { was = readJson(path.join(path.dirname(of), 'shipped.json')); } catch {}
+    const tuned = (now, shipped) => now && !(was && isDeepStrictEqual(now, shipped));
+    if (tuned(old.agent, was?.agent) && !(redrawn && id === 'qwen' && old.agent === 'cli:qwen')) ch.agent = old.agent;
     if (redrawn) { writeJson(f, ch); continue; }
-    if (old.offset) ch.offset = old.offset;
-    if (old.scale) ch.scale = old.scale;
+    if (tuned(old.offset, was?.offset)) ch.offset = old.offset;
+    if (tuned(old.scale, was?.scale)) ch.scale = old.scale;
     const oldNormal = old.poses && old.poses.normal && old.poses.normal.img;
-    if (old.textBox && oldNormal && ch.poses.normal && ch.poses.normal.img === oldNormal) ch.textBox = old.textBox;
+    if (tuned(old.textBox, was?.textBox) && oldNormal && ch.poses.normal && ch.poses.normal.img === oldNormal) ch.textBox = old.textBox;
     for (const [name, p] of Object.entries(ch.poses || {})) {
       const op = old.poses && old.poses[name];
-      if (op && op.textBox && op.img === p.img) p.textBox = op.textBox;
+      if (op && tuned(op.textBox, was?.poses?.[name]?.textBox) && op.img === p.img) p.textBox = op.textBox;
     }
     writeJson(f, ch);
   }

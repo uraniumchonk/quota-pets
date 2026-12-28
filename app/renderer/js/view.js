@@ -329,28 +329,31 @@ function signHtml(ch, ctx, display, long) {
     return `<div class="tb-msg"><b>${esc(large)}</b>${small ? `<small>${esc(small)}</small>` : ''}</div>`;
   }
   const showLeft = display === 'left';
+  // The small print of a long sign: when it starts again, or that these are the last numbers. With one row it stands
+  // under the bar (beside it, "35 h 38 min" left the bar a stub); two rows need the room for themselves.
+  const w = ctx.worstRow, one = long && ctx.rows.length === 1;
+  const at = !long ? '' : ctx.source === 'offline' ? QP.t('offlineShort')
+    : one && ch.footer === 'reset' && w && w.resetsAt ? '↻ ' + QP.fmtLeft(w.resetsAt - ctx.now) : '';
+  const small = at && `<small>${esc(at)}</small>`;
   const rows = ctx.rows.map(r => {
     const { v, label } = share(r, showLeft);
-    return `<div class="row"><b>${esc(r.label)}</b><span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span><em>${esc(label)}</em></div>`;
+    const bar = `<span class="bar"><i style="width:${v ?? 0}%;background:${SEV_COLOR[r.severity]}"></i></span>`;
+    return `<div class="row${one ? ' one' : ''}"><b>${esc(r.label)}</b>${one ? `<span class="mid">${bar}${small}</span>` : bar}<em>${esc(label)}</em></div>`;
   }).join('');
   let foot = '';
   if (ch.footer === 'reset' && ctx.worstRow && ctx.worstRow.resetsAt) {
     foot = `<div class="foot">${esc(QP.t('reset', { label: ctx.worstRow.label, t: QP.fmtLeft(ctx.worstRow.resetsAt - ctx.now) }))}</div>`;
   }
   if (ctx.source === 'offline') foot = `<div class="foot">${esc(QP.t('offlineFoot'))}</div>`;
-  if (long) {   // the small print stands at the end of the line: when it starts again, or that these are the last numbers
-    const w = ctx.worstRow, at = ctx.source === 'offline' ? QP.t('offlineShort')
-      : ctx.rows.length === 1 && ch.footer === 'reset' && w && w.resetsAt ? '↻ ' + QP.fmtLeft(w.resetsAt - ctx.now) : '';
-    foot = at && `<small>${esc(at)}</small>`;
-  }
+  if (long) foot = one ? '' : small;
   return rows + foot;
 }
 
-// One line: as large as the sign is high, smaller only when the line is too long. The bar takes what is left.
+// One line: as large as the sign is high, smaller only when it is too long or, with bars under the words, too high.
 function fitLine(e, high, px) {
   const st = e.tb.style;
   st.fontSize = px + 'px';
-  const over = e.inner.scrollWidth / Math.max(1, e.tb.clientWidth);
+  const over = Math.max(e.inner.scrollWidth / Math.max(1, e.tb.clientWidth), e.inner.offsetHeight / Math.max(1, high));
   if (over > 1) st.fontSize = Math.max(px * 0.4, px / over) + 'px';
 }
 

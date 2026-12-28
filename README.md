@@ -232,7 +232,7 @@ A new condition is one function in `QP.conditions` in `app/renderer/js/rules.js`
 | `agent` | Agent id in `/api/agents`; decides working, idle and asleep. May be a list: the first one the server knows counts |
 | `quota` | Rows on the sign: `provider` is a key in `/api/quota`, `window` a window id (`5h`, `7d`), `label` the text; a row with `optional: true` takes no room when the plan has no such window. An empty list shows the agent state instead; with a `｜` in `doing`, the part before it is the large line |
 | `footer` | `reset` shows a countdown to the reset of the tightest row; `state` shows none |
-| `textBox` | Text box in picture pixels: `x y w h rotate fontSize color`, optional `font`. More than 4.5 times as wide as high: everything on one line, as large as it fits |
+| `textBox` | Text box in picture pixels: `x y w h rotate fontSize color`, optional `font`. More than 4.5 times as wide as high: everything on one line, as large as it fits, with the countdown under its bar |
 | `poses` | Pose table. Each pose: `img`, `front`, `showQuota` (`false` hides quota), `text` (fixed text instead), `textBox` (a box for this pose only), `size` (its own canvas), `blink` (`img x y w h`, laid over the picture for a blink) |
 | `rules` | Checked top to bottom; the first match picks the pose |
 | `click` | `say` speaks when clicked; `pose` + `ms` switches to a pose for a moment |
@@ -267,8 +267,10 @@ Interface strings live in `app/i18n.json`; a new language is one more block with
 When a new build carries a higher `bundleVersion`, the old folder is renamed `pets.bak-<time>`, the
 new characters and pictures are installed, and your tuning is carried over: placement, row size and
 gap, zoom, lock, binding, server, language, used / left display, the used-up pose switch, who stands
-on the strip, plus each character's `agent`, position, size and text boxes. A text box is carried over
-only while its pose still uses the same picture file name. Characters you made yourself move along
+on the strip, plus each character's `agent`, position, size and text boxes where you changed them
+(`shipped.json` beside a character keeps what the build brought; from version 11 or older, which has
+none, they all come along). A text box is carried over only while its pose still uses the same
+picture file name. Characters you made yourself move along
 with their folders. From version 10 or older all pictures are
 new, so only the place, the zoom and the settings of the app come along: heights, gaps and text boxes
 tuned to the old pictures would cut off the new ears.

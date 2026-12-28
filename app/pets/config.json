@@ -41,7 +41,7 @@
     ],
     "showSec": 5
   },
-  "bundleVersion": 11,
+  "bundleVersion": 12,
   "showQuotaEmptyPose": true,
   "bind": {
     "enabled": false,
