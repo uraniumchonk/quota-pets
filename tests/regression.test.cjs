@@ -151,3 +151,39 @@ test('block 4: setConfig fills missing offset / size / rail.scale and keeps exis
   assert.ok(Number.isFinite(lay.width) && Number.isFinite(lay.height));
   assert.ok(lay.slots.every(s => [s.x, s.w, s.h, s.left, s.top].every(Number.isFinite)));
 });
+
+test('offline uses the last known rows with a warning, preserving first run, custom messages and agent-only pets', () => {
+  for (const lang of ['en', 'zh-TW']) {
+    const { QP } = loadRenderer(['quota.js', 'rules.js', 'view.js']);
+    QP.lang = lang;
+    QP.strings = require('../app/i18n.json')[lang];
+    const claude = require('../app/pets/characters/claude/character.json');
+    const qwen = require('../app/pets/characters/qwen/character.json');
+    const now = 1800000000000;
+    const data = { quotaAt: now - 181000, error: 'down', quota: { claude: {
+      ok: true, windows: [{ id: '7d', used_pct: 94, resets_at: now / 1000 + 7200 }],
+    } } };
+    function paint(ch, sample, override) {
+      const view = new QP.View(null);
+      view.cfg = { chars: [ch] };
+      view.lay = { slots: [{ s: 1 }] };
+      view.els = [{ tb: { style: {} }, inner: { style: {} }, lid: { style: {} } }];
+      const ctx = QP.buildContext(ch, sample, {}, now);
+      const pose = QP.resolvePose(ch, QP.pickPose(ch, ctx));
+      view.paintText(0, Object.assign(pose, override), ctx);
+      return view.els[0].html;
+    }
+    const html = paint(claude, data);
+    assert.ok(html.includes('94%') && html.includes(QP.t('offlineShort')), 'one line: the short word for it');
+    const sheet = paint(claude, data, { textBox: { x: 0, y: 0, w: 400, h: 240 } });
+    assert.ok(sheet.includes('94%') && sheet.includes(QP.t('offlineFoot')), 'a sheet of paper has room for the sentence');
+    assert.doesNotMatch(html, /resets in|後重置/);
+    for (const ch of [claude, qwen]) {
+      const message = QP.loc(ch.poses.offline.text);
+      assert.ok(paint(ch, {}).includes(message));
+      assert.ok(paint(ch, data, { showQuota: false }).includes(message));
+    }
+    assert.ok(paint(qwen, data).includes(QP.loc(qwen.poses.offline.text)));
+    assert.equal(paint(claude, data, { text: 'custom' }), '<div class="tb-msg">custom</div>');
+  }
+});

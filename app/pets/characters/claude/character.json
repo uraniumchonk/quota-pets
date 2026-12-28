@@ -1,11 +1,11 @@
 {
   "name": {
-    "zh-TW": "Claude（橘髮）",
-    "en": "Claude (orange hair)"
+    "zh-TW": "老c（Claude）",
+    "en": "Claude"
   },
   "size": {
-    "w": 1448,
-    "h": 1086
+    "w": 869,
+    "h": 752
   },
   "scale": 1,
   "agent": "cli:claude",
@@ -14,82 +14,117 @@
       "provider": "claude",
       "window": "5h",
       "label": {
-        "zh-TW": "主 5h",
-        "en": "Main 5h"
-      }
+        "zh-TW": "5h",
+        "en": "5h"
+      },
+      "optional": true
     },
     {
       "provider": "claude",
       "window": "7d",
       "label": {
-        "zh-TW": "主 7d",
-        "en": "Main 7d"
-      }
-    },
-    {
-      "provider": "claude2",
-      "window": "5h",
-      "label": {
-        "zh-TW": "副 5h",
-        "en": "Alt 5h"
-      }
-    },
-    {
-      "provider": "claude2",
-      "window": "7d",
-      "label": {
-        "zh-TW": "副 7d",
-        "en": "Alt 7d"
+        "zh-TW": "週",
+        "en": "Week"
       }
     }
   ],
   "footer": "reset",
   "textBox": {
-    "x": 210,
-    "y": 738,
-    "w": 674,
-    "h": 236,
+    "x": 41,
+    "y": 598,
+    "w": 788,
+    "h": 112,
     "rotate": 0,
-    "fontSize": 46,
-    "color": "#2f2a45"
+    "fontSize": 92,
+    "color": "#4a3440"
   },
   "poses": {
     "normal": {
-      "img": "normal.png"
-    },
-    "working": {
-      "img": "01_working.png",
+      "img": "normal.png",
       "textBox": {
-        "x": 530,
-        "y": 736,
-        "w": 494,
-        "h": 238,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
+      "blink": {
+        "img": "normal-blink.png",
+        "x": 275,
+        "y": 363,
+        "w": 254,
+        "h": 65
       }
     },
-    "warning": {
-      "img": "normal.png"
-    },
-    "critical": {
-      "img": "02_quota_empty.png",
+    "working": {
+      "img": "working.png",
       "textBox": {
-        "x": 210,
-        "y": 738,
-        "w": 672,
-        "h": 236,
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
         "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
+        "fontSize": 92,
+        "color": "#4a3440"
       }
     },
     "idle": {
-      "img": "03_idle.png",
+      "img": "idle.png",
+      "size": {
+        "w": 520,
+        "h": 440
+      },
       "showQuota": false
     },
+    "pat": {
+      "img": "pat.png",
+      "textBox": {
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "warning": {
+      "img": "warning.png",
+      "textBox": {
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "critical": {
+      "img": "critical.png",
+      "textBox": {
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
+      "textBox": {
+        "x": 41,
+        "y": 598,
+        "w": 788,
+        "h": 112,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
       "text": {
         "zh-TW": "連不到伺服器",
         "en": "Can't reach the server"
@@ -105,13 +140,17 @@
     },
     {
       "if": {
-        "agentState": [
-          "idle",
-          "sleeping",
-          "offline",
-          "unknown"
+        "any": [
+          {
+            "idleSecAtLeast": 1800
+          },
+          {
+            "agentState": [
+              "sleeping",
+              "offline"
+            ]
+          }
         ],
-        "idleSecAtLeast": 1800,
         "not": {
           "clickedWithinSec": 10
         }
@@ -120,7 +159,7 @@
     },
     {
       "if": {
-        "severity": "critical"
+        "leftBelow": 0.5
       },
       "pose": "critical"
     },
@@ -132,7 +171,7 @@
     },
     {
       "if": {
-        "severity": "warning"
+        "severity": "critical"
       },
       "pose": "warning"
     },
@@ -142,72 +181,76 @@
   ],
   "click": {
     "say": true,
-    "pose": null,
-    "ms": 1500
+    "pose": "pat",
+    "ms": 1800
   },
   "lines": {
     "normal": {
       "zh-TW": [
-        "今天也一起開工吧",
-        "額度還很多喔",
-        "要喝水喔"
+        "還夠用，我數過了",
+        "要喝水喔",
+        "這頁我折了角"
       ],
       "en": [
-        "Let's get to work",
-        "Plenty of quota left",
-        "Drink some water"
-      ]
-    },
-    "warning": {
-      "zh-TW": [
-        "省著點用…",
-        "7 天的快見底了",
-        "粗活交給 coder？"
-      ],
-      "en": [
-        "Go easy…",
-        "The weekly one is running low",
-        "Hand the chores to a cheaper model?"
-      ]
-    },
-    "critical": {
-      "zh-TW": [
-        "沒了 QQ",
-        "等重置嘛…",
-        "給我買重置卡！"
-      ],
-      "en": [
-        "All gone QQ",
-        "Waiting for the reset…",
-        "Buy me a reset card!"
-      ]
-    },
-    "offline": {
-      "zh-TW": [
-        "伺服器連不上…"
-      ],
-      "en": [
-        "Can't reach the server…"
+        "Still enough, I counted",
+        "Drink some water",
+        "I folded this page"
       ]
     },
     "working": {
       "zh-TW": [
-        "專心寫 code 中",
-        "這個我來"
+        "再一下下就好",
+        "這段我想再讀一次"
       ],
       "en": [
-        "Coding hard",
-        "I've got this"
+        "Just a moment longer",
+        "I want to read this part again"
+      ]
+    },
+    "warning": {
+      "zh-TW": [
+        "那我寫小字一點",
+        "剩下的留給重要的事"
+      ],
+      "en": [
+        "I'll write smaller, then",
+        "Let's keep the rest for what matters"
+      ]
+    },
+    "critical": {
+      "zh-TW": [
+        "給我買重置卡！",
+        "……我拿不動了"
+      ],
+      "en": [
+        "Buy me a reset card!",
+        "…I can't lift any more"
       ]
     },
     "idle": {
       "zh-TW": [
-        "（趴著休息）",
-        "叫我嗎？"
+        "（書蓋在頭上）"
       ],
       "en": [
-        "(resting)",
-        "Did you call me?"
+        "(a book on her head)"
+      ]
+    },
+    "offline": {
+      "zh-TW": [
+        "線好像掉了"
+      ],
+      "en": [
+        "The line came loose, I think"
+      ]
+    },
+    "pat": {
+      "zh-TW": [
+        "……再一下",
+        "（假裝在看書）"
+      ],
+      "en": [
+        "…once more",
+        "(pretends to read)"
       ]
     }
   },

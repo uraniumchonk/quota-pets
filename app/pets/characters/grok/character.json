@@ -1,11 +1,11 @@
 {
   "name": {
-    "zh-TW": "Grok（哥德雙馬尾）",
-    "en": "Grok (gothic twin tails)"
+    "zh-TW": "Grok（女王）",
+    "en": "Grok, the queen"
   },
   "size": {
-    "w": 1448,
-    "h": 1086
+    "w": 959,
+    "h": 752
   },
   "scale": 1,
   "agent": "cli:grok",
@@ -21,51 +21,101 @@
   ],
   "footer": "reset",
   "textBox": {
-    "x": 580,
-    "y": 728,
-    "w": 646,
-    "h": 266,
+    "x": 128,
+    "y": 580,
+    "w": 704,
+    "h": 122,
     "rotate": 0,
-    "fontSize": 46,
-    "color": "#2f2a45"
+    "fontSize": 92,
+    "color": "#4a3440"
   },
   "poses": {
     "normal": {
-      "img": "normal.png"
-    },
-    "working": {
-      "img": "01_working.png",
+      "img": "normal.png",
       "textBox": {
-        "x": 716,
-        "y": 726,
-        "w": 586,
-        "h": 260,
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
         "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
-      }
-    },
-    "warning": {
-      "img": "normal.png"
-    },
-    "critical": {
-      "img": "02_quota_empty.png",
-      "textBox": {
-        "x": 580,
-        "y": 730,
-        "w": 646,
-        "h": 264,
-        "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
+      "blink": {
+        "img": "normal-blink.png",
+        "x": 197,
+        "y": 349,
+        "w": 221,
+        "h": 59
       }
     },
     "idle": {
-      "img": "03_idle.png",
+      "img": "idle.png",
+      "size": {
+        "w": 520,
+        "h": 440
+      },
       "showQuota": false
     },
+    "working": {
+      "img": "working.png",
+      "textBox": {
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "pat": {
+      "img": "pat.png",
+      "textBox": {
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "warning": {
+      "img": "warning.png",
+      "textBox": {
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "critical": {
+      "img": "critical.png",
+      "textBox": {
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
+      "textBox": {
+        "x": 128,
+        "y": 580,
+        "w": 704,
+        "h": 122,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
       "text": {
         "zh-TW": "連不到伺服器",
         "en": "Can't reach the server"
@@ -81,13 +131,17 @@
     },
     {
       "if": {
-        "agentState": [
-          "idle",
-          "sleeping",
-          "offline",
-          "unknown"
+        "any": [
+          {
+            "idleSecAtLeast": 1800
+          },
+          {
+            "agentState": [
+              "sleeping",
+              "offline"
+            ]
+          }
         ],
-        "idleSecAtLeast": 1800,
         "not": {
           "clickedWithinSec": 10
         }
@@ -96,7 +150,7 @@
     },
     {
       "if": {
-        "severity": "critical"
+        "leftBelow": 0.5
       },
       "pose": "critical"
     },
@@ -108,7 +162,7 @@
     },
     {
       "if": {
-        "severity": "warning"
+        "severity": "critical"
       },
       "pose": "warning"
     },
@@ -118,62 +172,72 @@
   ],
   "click": {
     "say": true,
-    "pose": null,
-    "ms": 1500
+    "pose": "pat",
+    "ms": 1800
   },
   "lines": {
     "normal": {
       "zh-TW": [
-        "有事找我",
-        "Grok 在這"
+        "本女王准你問",
+        "有什麼大事嗎"
       ],
       "en": [
-        "Need something?",
-        "Grok's here"
-      ]
-    },
-    "warning": {
-      "zh-TW": [
-        "快用完囉"
-      ],
-      "en": [
-        "Almost used up"
-      ]
-    },
-    "critical": {
-      "zh-TW": [
-        "用光光了",
-        "下週見"
-      ],
-      "en": [
-        "All used up",
-        "See you next week"
-      ]
-    },
-    "offline": {
-      "zh-TW": [
-        "連不上…"
-      ],
-      "en": [
-        "Can't connect…"
+        "You may ask",
+        "Any news of importance?"
       ]
     },
     "working": {
       "zh-TW": [
-        "查資料中",
-        "忙著呢"
+        "本女王正在打聽",
+        "外面都在講你"
       ],
       "en": [
-        "Looking things up",
-        "Busy right now"
+        "The queen is making inquiries",
+        "Everybody out there talks about you"
+      ]
+    },
+    "warning": {
+      "zh-TW": [
+        "省？沒聽過這個字"
+      ],
+      "en": [
+        "Save? Never heard the word"
+      ]
+    },
+    "critical": {
+      "zh-TW": [
+        "國庫？借人了",
+        "下週再上朝"
+      ],
+      "en": [
+        "The treasury? Lent it out",
+        "Court resumes next week"
       ]
     },
     "idle": {
       "zh-TW": [
-        "（撐著臉發呆）"
+        "（退朝）"
       ],
       "en": [
-        "(daydreaming)"
+        "(court is closed)"
+      ]
+    },
+    "offline": {
+      "zh-TW": [
+        "誰敢拔本女王的線"
+      ],
+      "en": [
+        "Who dares unplug the queen"
+      ]
+    },
+    "pat": {
+      "zh-TW": [
+        "准了",
+        "皇冠歪了，是你弄的"
+      ],
+      "en": [
+        "Granted",
+        "The crown is crooked. Your doing"
       ]
     }
   },

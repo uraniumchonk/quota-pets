@@ -10,15 +10,17 @@
     "claude",
     "codex",
     "grok",
+    "neon",
+    "vibe",
     "qwen"
   ],
   "rail": {
     "anchor": "top-center",
     "x": 0,
     "y": 0,
-    "shiftY": -12,
-    "gap": -36,
-    "scale": 0.24,
+    "shiftY": 0,
+    "gap": 8,
+    "scale": 0.27,
     "locked": true,
     "ledge": {
       "show": false,
@@ -39,7 +41,7 @@
     ],
     "showSec": 5
   },
-  "bundleVersion": 10,
+  "bundleVersion": 11,
   "showQuotaEmptyPose": true,
   "bind": {
     "enabled": false,
@@ -49,5 +51,13 @@
     "hotkey": "Ctrl+Alt+B"
   },
   "display": "used",
-  "lang": "auto"
+  "lang": "auto",
+  "cast": [
+    "claude",
+    "codex",
+    "grok",
+    "neon",
+    "vibe",
+    "qwen"
+  ]
 }

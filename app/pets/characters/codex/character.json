@@ -1,11 +1,11 @@
 {
   "name": {
-    "zh-TW": "GPT／Codex（白龍）",
-    "en": "GPT / Codex (white dragon)"
+    "zh-TW": "龍娘（Codex）",
+    "en": "Codex, the dragon"
   },
   "size": {
-    "w": 1448,
-    "h": 1086
+    "w": 959,
+    "h": 752
   },
   "scale": 1,
   "agent": "cli:codex",
@@ -21,51 +21,101 @@
   ],
   "footer": "reset",
   "textBox": {
-    "x": 246,
-    "y": 744,
-    "w": 590,
-    "h": 250,
+    "x": 52,
+    "y": 636,
+    "w": 706,
+    "h": 76,
     "rotate": 0,
-    "fontSize": 46,
-    "color": "#2f2a45"
+    "fontSize": 92,
+    "color": "#4a3440"
   },
   "poses": {
     "normal": {
-      "img": "normal.png"
-    },
-    "working": {
-      "img": "01_working.png",
+      "img": "normal.png",
       "textBox": {
-        "x": 242,
-        "y": 736,
-        "w": 586,
-        "h": 256,
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
         "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
-      }
-    },
-    "warning": {
-      "img": "normal.png"
-    },
-    "critical": {
-      "img": "02_quota_empty.png",
-      "textBox": {
-        "x": 248,
-        "y": 744,
-        "w": 588,
-        "h": 250,
-        "rotate": 0,
-        "fontSize": 46,
-        "color": "#2f2a45"
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
+      "blink": {
+        "img": "normal-blink.png",
+        "x": 337,
+        "y": 439,
+        "w": 247,
+        "h": 58
       }
     },
     "idle": {
-      "img": "03_idle.png",
+      "img": "idle.png",
+      "size": {
+        "w": 492,
+        "h": 440
+      },
       "showQuota": false
     },
+    "working": {
+      "img": "working.png",
+      "textBox": {
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "critical": {
+      "img": "critical.png",
+      "textBox": {
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "pat": {
+      "img": "pat.png",
+      "textBox": {
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
+    "warning": {
+      "img": "warning.png",
+      "textBox": {
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      }
+    },
     "offline": {
-      "img": "normal.png",
+      "img": "offline.png",
+      "textBox": {
+        "x": 52,
+        "y": 636,
+        "w": 706,
+        "h": 76,
+        "rotate": 0,
+        "fontSize": 92,
+        "color": "#4a3440"
+      },
       "text": {
         "zh-TW": "連不到伺服器",
         "en": "Can't reach the server"
@@ -81,13 +131,17 @@
     },
     {
       "if": {
-        "agentState": [
-          "idle",
-          "sleeping",
-          "offline",
-          "unknown"
+        "any": [
+          {
+            "idleSecAtLeast": 1800
+          },
+          {
+            "agentState": [
+              "sleeping",
+              "offline"
+            ]
+          }
         ],
-        "idleSecAtLeast": 1800,
         "not": {
           "clickedWithinSec": 10
         }
@@ -96,7 +150,7 @@
     },
     {
       "if": {
-        "severity": "critical"
+        "leftBelow": 0.5
       },
       "pose": "critical"
     },
@@ -108,7 +162,7 @@
     },
     {
       "if": {
-        "severity": "warning"
+        "severity": "critical"
       },
       "pose": "warning"
     },
@@ -118,62 +172,72 @@
   ],
   "click": {
     "say": true,
-    "pose": null,
-    "ms": 1500
+    "pose": "pat",
+    "ms": 1800
   },
   "lines": {
     "normal": {
       "zh-TW": [
-        "要寫什麼？",
-        "Codex 待命中"
+        "沒有在看你",
+        "這塊是我的"
       ],
       "en": [
-        "What are we building?",
-        "Codex standing by"
-      ]
-    },
-    "warning": {
-      "zh-TW": [
-        "這週用了不少喔"
-      ],
-      "en": [
-        "Used a lot this week"
-      ]
-    },
-    "critical": {
-      "zh-TW": [
-        "這週沒了…",
-        "等提前重置！"
-      ],
-      "en": [
-        "Out for this week…",
-        "Hoping for an early reset!"
-      ]
-    },
-    "offline": {
-      "zh-TW": [
-        "連不上…"
-      ],
-      "en": [
-        "Can't connect…"
+        "I wasn't looking at you",
+        "This one is mine"
       ]
     },
     "working": {
       "zh-TW": [
-        "編譯中…",
-        "跑測試中"
+        "你漏了一行",
+        "嗯，看見了"
       ],
       "en": [
-        "Compiling…",
-        "Running tests"
+        "You missed a line",
+        "Mm. I see it"
+      ]
+    },
+    "warning": {
+      "zh-TW": [
+        "別碰，這些要留著"
+      ],
+      "en": [
+        "Hands off, these stay here"
+      ]
+    },
+    "critical": {
+      "zh-TW": [
+        "寶庫空了",
+        "等提前重置"
+      ],
+      "en": [
+        "The hoard is empty",
+        "Waiting for an early reset"
       ]
     },
     "idle": {
       "zh-TW": [
-        "zzz…"
+        "（守著，沒有睡）"
       ],
       "en": [
-        "zzz…"
+        "(guarding, not asleep)"
+      ]
+    },
+    "offline": {
+      "zh-TW": [
+        "安靜得很奇怪"
+      ],
+      "en": [
+        "Strangely quiet"
+      ]
+    },
+    "pat": {
+      "zh-TW": [
+        "沒有很喜歡",
+        "……再三下，剛好"
+      ],
+      "en": [
+        "I don't enjoy that",
+        "…three more, exactly"
       ]
     }
   },

@@ -2,28 +2,32 @@
 
 [繁體中文](README.zh-TW.md)
 
-A row of chibi characters that sits at the top of your Windows desktop. Each one holds a sheet of
-paper with the subscription quota of its model family (Claude, GPT / Codex, Grok) or, for the
-local Qwen coder, what its agent is doing. A character changes pictures when its agent is
-working, when its quota runs out, and when it has been idle for a while.
+A row of chibi characters that sits at the top of your Windows desktop. Each one leans on her own
+sign with the subscription quota of her model family (Claude, Codex, Grok, Gemini, Mistral); the
+sign of the local model says what it is running. At work, nearly out of quota, all used up or
+disconnected, she looks different. After half an hour with nothing to do she puts the sign away,
+curls up small and leaves her room to those who are awake.
 
 ![quota-pets](docs/preview.png)
 
-On a real desktop, over Windows Terminal:
+On the desktop, over Windows Terminal (drawn, not photographed):
 
 ![quota-pets on a desktop](docs/screenshot.png)
 
-> **Status:** v0.10.2 is the last planned release. Fork it and change anything you like: the repo
-> ships an [AGENTS.md](AGENTS.md) that walks a coding agent through the data backend, characters,
-> poses, rules and layout.
+Forks are welcome. To customize your copy, start with [Customizing characters](#customizing-characters).
+[AGENTS.md](AGENTS.md) covers the backend, poses, rules and layout for coding agents.
 
 ## Features
 
 - Transparent, always on top, not in the taskbar. Clicks on transparent pixels reach the window
   behind.
 - Runs on built-in demo data until you point it at your own server.
-- Poses picked by rules: working, quota empty, idle, offline, and any you add.
-- Click a character for a line; now and then one speaks up on its own.
+- Poses picked by rules: working, nearly out, used up, asleep, offline, and any you add.
+- Who sleeps gets small and the others move up. A row that is too long for the screen shrinks to
+  fit, and stays clear of the buttons at the top right of a window.
+- Right-click → "Who is on the strip" picks the characters you want to see.
+- A click is a pat on the head and gets you a line; now and then one speaks up on her own. They
+  blink.
 - Drag to move (snaps to the top center or top left), Ctrl + mouse wheel to zoom, and an adjust
   mode for lining up every picture and text box.
 - Optional window binding: show the row only while chosen windows are in front.
@@ -65,10 +69,15 @@ The bundled characters read these keys:
 
 | Folder | Character | Sign | `/api/quota` keys | `/api/agents` id |
 |---|---|---|---|---|
-| `claude` | orange hair | Main 5h, Main 7d, Alt 5h, Alt 7d | `claude`, `claude2` × `5h`, `7d` | `cli:claude` |
-| `codex` | white dragon | Week | `codex` × `7d` | `cli:codex` |
-| `grok` | gothic twin tails | Week | `grok` × `7d` | `cli:grok` |
-| `qwen` | purple hair | Agent state and `doing` (local model, no quota) | none | `cli:qwen` |
+| `claude` | orange cat with a pencil, keeps the count | 5h (left out when the plan has none), Week | `claude` × `5h`, `7d` | `cli:claude` |
+| `codex` | white dragon, guards her sign | Week | `codex` × `7d` | `cli:codex` |
+| `grok` | a queen, lies on her own decree | Week | `grok` × `7d` | `cli:grok` |
+| `neon` | floats, one eye pink and one gold | 5h, Week | `antigravity` × `5h`, `7d` | `cli:antigravity` |
+| `vibe` | maid with a very small whale | Month | `mistral` × `vibe_month` | `cli:vibe` |
+| `qwen` | lavender cat on the night shift | Agent state and `doing` (local model, no quota) | none | `local:main`, else `cli:qwen` |
+
+`/api/agents` is optional. Without an activity age the default rules keep quota signs visible.
+After three missed agent polling periods the app clears the old task and shows an unknown state.
 
 When `/api/quota` fails for 3 polling periods in a row, every character switches to its offline
 pose and keeps showing the last known numbers.
@@ -77,24 +86,29 @@ pose and keeps showing the last known numbers.
 
 | Action | Effect |
 |---|---|
-| Click a character | It says a line; an idle one wakes up for 10 s and shows its quota |
+| Click a character | A pat on the head: she says a line; one who sleeps wakes up for 10 s and holds up her sign |
+| Rest the pointer on one who sleeps | She tells you her numbers |
 | Drag a character | Moves the whole row; snaps to the top center or top left within 48 px. The position starts locked: untick "Lock position" in the right-click menu first |
 | Ctrl + mouse wheel on a character | Zooms the whole row in 5 % steps (menu "Size" has 50–150 % presets) |
-| Right-click a character or the tray icon | Adjust, lock position, show crying face, size, window binding, language, refresh, reload, open folder, start at login, developer tools, quit |
+| Right-click a character or the tray icon | Adjust, lock position, collapse when quota is used up, size, who is on the strip, window binding, language, refresh, reload, open folder, start at login, developer tools, quit |
 
 ### Language
 
 Right-click → "Language": System (default; Chinese systems get Traditional Chinese, all others
 English), 繁體中文 or English. Stored as `lang` in `config.json` (`auto` / `zh-TW` / `en`).
 
-### Quota empty pose
+### All used up
 
-When any row on a character's sign reaches the critical threshold, the character switches to its
-crying face. Right-click → "Show the crying face when quota runs out" (on by default) toggles it
-off: the character then keeps its usual working / warning / resting poses while the numbers and
-warning colors stay unchanged. The choice is saved as `showQuotaEmptyPose` in `config.json`
-(missing means on) and applies to all four characters. You can still manually preview the crying
-face in adjust mode.
+The countdown follows the highest usage before rounding. A share between 0 and 1 % reads
+`<1%`, and a share between 99 and 100 % reads `>99%`. When the reset time passes, that row
+shows `—` until the server sends the new window.
+
+When any row on a sign has less than 0.5 % left, the character collapses on it (`critical`). At the
+critical threshold with something left she only sweats (`warning`). Right-click → "Collapse on the
+sign when quota is used up" (on by default) toggles it off: the usual working / warning / resting
+poses stay, and so do the numbers and warning colors. The choice is saved as `showQuotaEmptyPose`
+in `config.json` (missing means on) and applies to everybody. You can still preview the pose in
+adjust mode.
 
 ### Window binding (optional, right-click → "Window binding")
 
@@ -153,35 +167,36 @@ pets/
   config.json               server, polling, thresholds, character order, row placement, binding
   characters/<id>/
     character.json          name, quota rows, poses, rules, text box, lines
-    normal.png              everyday, holding a blank sheet
-    01_working.png          agent working (laptop and sheet)
-    02_quota_empty.png      quota gone (crying, sheet)
-    03_idle.png             idle (no sheet, no quota shown)
+    normal.png              everyday; normal-blink.png is the small piece laid over it for a blink
+    working.png             agent working
+    warning.png, critical.png   nearly out, all used up
+    idle.png                asleep (no sign, a smaller picture)
+    offline.png, pat.png    disconnected, patted on the head
 ```
 
-Each pose is one whole picture; changing pose swaps the picture. To replace art, overwrite a file
-with a picture of the same size. To add a pose, add its picture, an entry in `poses` and a rule.
-Poses share the character's `textBox`; a picture whose paper sits elsewhere gets its own
-(`poses.<pose>.textBox`, as `working` and `critical` have). Press `P` in adjust mode to reach a
-pose and align it.
+Each pose is one whole picture with an empty sign, and the app writes on it; changing pose swaps the
+picture. To replace art, overwrite a file with a picture of the same size. To add a pose, add its picture, an entry in `poses` and a rule.
+Poses share the character's `textBox`; a picture whose sign sits elsewhere gets its own
+(`poses.<pose>.textBox`). Press `P` in adjust mode to reach a pose and align it.
 
 Pictures can be png, gif, webp or apng; `.webm` and `.mp4` play looped and muted. All pictures of
-one character share one size (`size`). Optional extras, unused by default: a pose can add `front`
+one character share one size (`size`); a pose that should be smaller, such as asleep, names its own
+`size`, and the row makes room accordingly. Optional extras, unused by default: a pose can add `front`
 (a second picture drawn in front of the ledge), and `rail.ledge.show: true` draws a shared ledge.
 
 To add a character, create a folder under `characters/` with its pictures and a `character.json`
-(copy an existing one), then add the folder name to `characters` in `config.json`. That list runs
-left to right.
+(copy an existing one), then add the folder name to `cast` in `config.json` (the list in "Who is on
+the strip") and to `characters` (those who stand there now). The list runs left to right.
 
 ### Default rules
 
 Checked top to bottom; the first match picks the pose.
 
-1. Data server unreachable → `offline` (everyday picture, "Can't reach the server")
-2. Agent not working, idle for 30 min or more, not clicked in the last 10 s → `idle` (no quota shown)
-3. Any row at 90 % used or more → `critical` (`02_quota_empty`)
-4. Agent working → `working` (`01_working`)
-5. Any row at 75 % used or more → `warning` (everyday picture)
+1. Data server unreachable → `offline` (last known numbers with an offline note, or "Can't reach the server" if none)
+2. Idle for 30 min or more, or the agent reports asleep or offline, and not clicked in the last 10 s → `idle` (small, no quota shown)
+3. Any row with less than 0.5 % left → `critical`
+4. Agent working → `working`
+5. Any row at 90 % used or more → `warning`
 6. Otherwise → `normal`
 
 For example, an idle pose late at night:
@@ -196,7 +211,7 @@ Every condition in a rule's `if` must hold.
 
 | Condition | Example | Meaning |
 |---|---|---|
-| `source` | `"offline"` | The data server has failed for more than 3 polling periods |
+| `source` | `"offline"` | No successful quota read yet, or 3 quota polling periods since the last success during an outage |
 | `agentState` | `["sleeping", "offline"]` | The agent's state is one of these |
 | `idleSecAtLeast` | `1800` | Not working, and the last activity was at least this many seconds ago |
 | `severity` | `"warning"` | The tightest row is at least this level (thresholds in `config.json`, by used %) |
@@ -212,13 +227,13 @@ A new condition is one function in `QP.conditions` in `app/renderer/js/rules.js`
 | Field | Meaning |
 |---|---|
 | `name` | Name shown in adjust mode |
-| `size` | Picture size in pixels, e.g. `{ "w": 1448, "h": 1086 }`; every picture of the character has it |
+| `size` | Picture size in pixels, e.g. `{ "w": 988, "h": 752 }`; every picture of the character has it, unless a pose names its own |
 | `scale`, `offset` | Size factor and position (screen pixels) |
-| `agent` | Agent id in `/api/agents`; decides working, idle and asleep |
-| `quota` | Rows on the sign: `provider` is a key in `/api/quota`, `window` a window id (`5h`, `7d`), `label` the text. An empty list shows the agent state instead |
+| `agent` | Agent id in `/api/agents`; decides working, idle and asleep. May be a list: the first one the server knows counts |
+| `quota` | Rows on the sign: `provider` is a key in `/api/quota`, `window` a window id (`5h`, `7d`), `label` the text; a row with `optional: true` takes no room when the plan has no such window. An empty list shows the agent state instead; with a `｜` in `doing`, the part before it is the large line |
 | `footer` | `reset` shows a countdown to the reset of the tightest row; `state` shows none |
-| `textBox` | Text box in picture pixels: `x y w h rotate fontSize color`, optional `font` |
-| `poses` | Pose table. Each pose: `img`, `front`, `showQuota` (`false` hides quota), `text` (fixed text instead), `textBox` (a box for this pose only) |
+| `textBox` | Text box in picture pixels: `x y w h rotate fontSize color`, optional `font`. More than 4.5 times as wide as high: everything on one line, as large as it fits |
+| `poses` | Pose table. Each pose: `img`, `front`, `showQuota` (`false` hides quota), `text` (fixed text instead), `textBox` (a box for this pose only), `size` (its own canvas), `blink` (`img x y w h`, laid over the picture for a blink) |
 | `rules` | Checked top to bottom; the first match picks the pose |
 | `click` | `say` speaks when clicked; `pose` + `ms` switches to a pose for a moment |
 | `lines` | Lines per pose, used for clicks and random chatter |
@@ -238,10 +253,10 @@ Interface strings live in `app/i18n.json`; a new language is one more block with
 | `server` | `"demo"` or the data server's base URL |
 | `pollQuotaSec`, `pollAgentsSec` | Polling periods (60 and 20 s) |
 | `thresholds` | `warning` and `critical` levels in used % (75 and 90) |
-| `characters` | Character folders, left to right |
+| `cast`, `characters` | All character folders, left to right, and those who stand on the strip now (menu "Who is on the strip") |
 | `display` | `used` (default): numbers and bars show used %; `left`: remaining % |
 | `lang` | `auto`, `zh-TW` or `en` |
-| `showQuotaEmptyPose` | `true` (default): show the crying face when a quota hits critical; `false`: skip that pose and keep the working / warning / resting rules. Toggled in the right-click menu; missing means `true` |
+| `showQuotaEmptyPose` | `true` (default): she collapses on the sign when a quota is used up; `false`: skip that pose and keep the working / warning / resting rules. Toggled in the right-click menu; missing means `true` |
 | `rail` | Row placement: `anchor` (`top-center`, `top-left` or `free`), `x`, `y`, `shiftY`, `gap`, `scale`, `zoom`, `locked`, `ledge` |
 | `bubble` | Random chatter: `enabled`, `autoSec` (seconds between lines, min and max), `showSec` |
 | `bind` | Window binding, see above |
@@ -251,9 +266,12 @@ Interface strings live in `app/i18n.json`; a new language is one more block with
 
 When a new build carries a higher `bundleVersion`, the old folder is renamed `pets.bak-<time>`, the
 new characters and pictures are installed, and your tuning is carried over: placement, row size and
-gap, zoom, lock, binding, server, language, used / left display, the quota empty pose switch, plus
-each character's `agent`, position, size and text boxes. A text box is carried over only while its pose
-still uses the same picture file name.
+gap, zoom, lock, binding, server, language, used / left display, the used-up pose switch, who stands
+on the strip, plus each character's `agent`, position, size and text boxes. A text box is carried over
+only while its pose still uses the same picture file name. Characters you made yourself move along
+with their folders. From version 10 or older all pictures are
+new, so only the place, the zoom and the settings of the app come along: heights, gaps and text boxes
+tuned to the old pictures would cut off the new ears.
 
 ## Privacy
 
@@ -274,7 +292,7 @@ still uses the same picture file name.
   Windows only).
 - Browser preview with fake data: `cd app && python3 -m http.server 18777`, then open
   `http://127.0.0.1:18777/renderer/index.html` (`?state=warning|critical|sleep`, `?edit=1`,
-  `?lang=en`).
+  `?lang=en`, `?offline=1` for a lost connection or `?noagents=1` for quota only).
 - `tools/package_win.sh` builds `dist/quota-pets-win-x64.zip` from the official Electron Windows
   build. It needs `curl`, `unzip` and `zip`; with `wine` and `dist/rcedit-x64.exe` it also sets the
   exe icon.
@@ -284,6 +302,6 @@ still uses the same picture file name.
 
 - Code: MIT ([LICENSE](LICENSE)).
 - Character art (`app/pets/characters/**/*.png`): CC BY-NC 4.0 ([ART-LICENSE.md](ART-LICENSE.md)).
-  The pictures were made with OpenAI's image model.
-- Not affiliated with Anthropic, OpenAI, xAI or Alibaba. The characters are fan-made mascots
+  The pictures were drawn with Qwen-Image on the author's own machine.
+- Not affiliated with Anthropic, OpenAI, xAI, Google, Mistral or Alibaba. The characters are fan-made mascots
   themed after their model families.

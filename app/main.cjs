@@ -23,10 +23,9 @@ const BUNDLED = path.join(__dirname, 'pets');
 let PETS;                       // user copy, editable: %APPDATA%/quota-pets/pets
 let win, tray, cfg;
 let editing = false;
-const noData = () => ({ quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null });
+const noData = () => ({ quota: null, agents: null, quotaAt: 0, agentsAt: 0, error: null, agentsError: null });
 let data = noData();
 let timers = [], retry;
-let suppressWatchUntil = 0;
 let binder, shown = true, hideTimer = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -43,44 +42,87 @@ function readJson(p) {
   const text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');   // Notepad and PowerShell may put a BOM first
   try { return JSON.parse(text); } catch (e) { throw new Error(path.basename(p) + ': ' + e.message); }
 }
-// A full disk or a power cut during a save leaves the old file, never half of the new one.
+// Never truncate the original if Windows refuses the rename (for example, a file in use).
 function writeJson(p, value) {
   const text = JSON.stringify(value, null, 2) + '\n';
-  fs.writeFileSync(p + '.tmp', text, { flush: true });
-  try { fs.renameSync(p + '.tmp', p); } catch { fs.writeFileSync(p, text); }   // Windows: another program holds the file
+  const tmp = p + '.tmp';
+  try {
+    fs.writeFileSync(tmp, text, { flush: true });
+    fs.renameSync(tmp, p);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
 }
 
-// A newer bundle (config.json bundleVersion) replaces the user's copy; the old copy is kept as pets.bak-<time>.
+// Build the whole upgrade alongside the live copy, including user art. Only the
+// two directory renames below take the live name away. A crash between them
+// leaves a known recovery path, distinguishable from a deliberate fresh install.
 function installPets() {
+  const previous = PETS + '.bak-pending';
+  const archive = () => fs.renameSync(previous, PETS + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-'));
+  if (fs.existsSync(previous) && !fs.existsSync(PETS)) fs.renameSync(previous, PETS);
   const bundled = readJson(path.join(BUNDLED, 'config.json')).bundleVersion || 1;
   let mine = 0;
   try { mine = readJson(path.join(PETS, 'config.json')).bundleVersion || 1; } catch {}
-  let bak = null;
-  if (mine && mine < bundled) {
-    bak = PETS + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
-    try { fs.renameSync(PETS, bak); } catch (e) { console.error('upgrade', e.message); bak = null; }   // Windows: a file in it is open; next start tries again
+  if (!mine || mine >= bundled) { copyDir(BUNDLED, PETS); return; }
+
+  let stage;
+  try {
+    if (fs.existsSync(previous)) archive();   // interrupted after publication
+    stage = fs.mkdtempSync(PETS + '.new-');
+    copyDir(BUNDLED, stage);
+    carryOver(PETS, stage);
+    fs.renameSync(PETS, previous);
+    try {
+      fs.renameSync(stage, PETS);
+      stage = null;
+    } catch (e) {
+      fs.renameSync(previous, PETS);
+      throw e;
+    }
+    archive();
+  } catch (e) {
+    if (!fs.existsSync(PETS)) throw e;   // restore failed too: leave previous for next launch
+    console.error('upgrade', e.message); // the live copy is intact, retry next launch
+  } finally {
+    if (stage) try { fs.rmSync(stage, { recursive: true }); } catch (e) { console.error('staging', e.message); }
   }
-  copyDir(BUNDLED, PETS);
-  if (bak) try { carryOver(bak); } catch (e) { console.error('carry over', e.message); }
 }
 
 // Keep the user's tuning across a bundle upgrade: placement, size, binding, and each
 // character's offset / scale / text boxes (a pose's box only when its image file is unchanged).
-function carryOver(bak) {
+function carryOver(bak, dest) {
   const oldTop = readJson(path.join(bak, 'config.json'));
-  const top = readJson(path.join(PETS, 'config.json'));
-  for (const k of ['anchor', 'x', 'y', 'display', 'shiftY', 'gap', 'scale', 'zoom', 'locked']) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
-  for (const k of ['bind', 'display', 'server', 'lang', 'showQuotaEmptyPose']) {
+  const top = readJson(path.join(dest, 'config.json'));
+  // v11 has new pictures with longer signs. Numbers tuned to the old ones would push ears off the
+  // screen, so of an older copy only the place, the zoom and the settings of the app come along.
+  const redrawn = (oldTop.bundleVersion || 1) < 11;
+  for (const k of ['anchor', 'x', 'y', 'display', 'zoom', 'locked', ...(redrawn ? [] : ['shiftY', 'gap', 'scale'])]) if (oldTop.rail && k in oldTop.rail) top.rail[k] = oldTop.rail[k];
+  // The used-up pose used to cry from 90 % on; since v11 it waits until nothing is left. An old "off" was said to the other one.
+  for (const k of ['bind', 'display', 'server', 'lang', ...(redrawn ? [] : ['showQuotaEmptyPose'])]) {
     if (k === 'bind' && (oldTop.bundleVersion || 1) < 5) continue;   // v4 shipped an example binding
     if (k in oldTop) top[k] = oldTop[k];
   }
   if (top.bind && (oldTop.bundleVersion || 1) < 6) top.bind.hideDelaySec = 0.2;   // v5 waited 1.5 s
-  writeJson(path.join(PETS, 'config.json'), top);
-  for (const id of top.characters || []) {
-    const f = path.join(PETS, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
-    if (!fs.existsSync(of)) continue;
+  // Characters the user made: no bundle has them, so their folders move along, and who stood on the strip stands there again.
+  const theirs = path.join(bak, 'characters'), own = (fs.existsSync(theirs) ? fs.readdirSync(theirs) : []).filter(id => !fs.existsSync(path.join(dest, 'characters', id)) && fs.existsSync(path.join(bak, 'characters', id, 'character.json')));
+  for (const id of own) copyDir(path.join(bak, 'characters', id), path.join(dest, 'characters', id));
+  if (own.length) top.cast = [...new Set([...(top.cast || top.characters), ...own])];
+  if (Array.isArray(oldTop.characters)) {
+    // Restore the selection after copying custom folders. It may contain only custom pets.
+    const here = oldTop.characters.filter(id => fs.existsSync(path.join(dest, 'characters', id, 'character.json')));
+    if (redrawn) top.characters.push(...here.filter(id => own.includes(id) && !top.characters.includes(id)));
+    else if (here.length) top.characters = here;
+  }
+  writeJson(path.join(dest, 'config.json'), top);
+  for (const id of new Set([...(top.cast || []), ...(top.characters || [])])) {
+    if (own.includes(id)) continue;   // copied verbatim, including unfinished drafts
+    const f = path.join(dest, 'characters', id, 'character.json'), of = path.join(bak, 'characters', id, 'character.json');
+    if (!fs.existsSync(of) || !fs.existsSync(f)) continue;
     const ch = readJson(f), old = readJson(of);
-    if (old.agent) ch.agent = old.agent;
+    if (old.agent && !(redrawn && id === 'qwen' && old.agent === 'cli:qwen')) ch.agent = old.agent;
+    if (redrawn) { writeJson(f, ch); continue; }
     if (old.offset) ch.offset = old.offset;
     if (old.scale) ch.scale = old.scale;
     const oldNormal = old.poses && old.poses.normal && old.poses.normal.img;
@@ -119,7 +161,7 @@ function loadConfig() {
     } catch (e) { console.error('character', id, e.message); }
   }
   // changes when a picture file changes, so the strip loads its pictures again only then
-  c.version = c.chars.flatMap(ch => Object.values(ch.poses || {}).flatMap(p => [p && p.img, p && p.front]).filter(Boolean).map(f => {
+  c.version = c.chars.flatMap(ch => Object.values(ch.poses || {}).flatMap(p => [p && p.img, p && p.front, p && p.blink && p.blink.img]).filter(Boolean).map(f => {
     const st = fs.statSync(path.join(PETS, 'characters', ch.id, f), { throwIfNoEntry: false });
     return st ? st.mtimeMs + st.size : 0;
   })).reduce((a, n) => (a * 31 + Math.round(n)) % 1e12, 7);
@@ -128,32 +170,58 @@ function loadConfig() {
   return c;
 }
 
-function saveConfig(next) {
-  suppressWatchUntil = Date.now() + 1500;
+function topLevel(next) {
   const { chars, version, langResolved, strings, ...top } = next;
-  writeJson(path.join(PETS, 'config.json'), top);
-  for (const ch of chars) {
+  return top;
+}
+
+function writeChanges(next) {
+  // Menu and drag actions change only top-level settings in place. The editor sends a
+  // separate copy. Do not overwrite an unrelated character between a file edit and watch.
+  const top = topLevel(next);
+  if (next === cfg || JSON.stringify(top) !== JSON.stringify(topLevel(cfg)))
+    writeJson(path.join(PETS, 'config.json'), top);
+  for (const ch of next.chars) {
+    const previous = cfg.chars.find(other => other.id === ch.id);
+    if (ch === previous || JSON.stringify(ch) === JSON.stringify(previous)) continue;
     const { id, base, ...rest } = ch;
     writeJson(path.join(PETS, 'characters', id, 'character.json'), rest);
   }
-  cfg = loadConfig();
+}
+
+function saveConfig(next) {
+  try {
+    writeChanges(next);
+    cfg = loadConfig();
+    return true;
+  } catch (e) {
+    // A menu action may already have mutated cfg. Restore what is on disk, leaving
+    // the renderer's draft alone if the user is still adjusting the row.
+    try { cfg = loadConfig(); } catch {}
+    send('toast', t('err.save', { reason: e.code || e.message }));
+    return false;
+  }
 }
 
 function watchPets() {
   let t;
   try {
     fs.watch(PETS, { recursive: true }, () => {
-      if (Date.now() < suppressWatchUntil) return;
       clearTimeout(t);
-      t = setTimeout(reload, 300);
+      t = setTimeout(() => reload({ onlyIfChanged: true }), 300);
     });
   } catch (e) { console.error('watch', e.message); }
 }
 
-function reload() {
+function reload({ onlyIfChanged } = {}) {
   const { server } = cfg;
-  try { cfg = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
+  let next;
+  try { next = loadConfig(); } catch (e) { console.error('config', e.message); send('toast', t('err.read', { f: 'config.json' })); return; }
+  // Compare snapshots so an external edit immediately after our own save still reloads.
+  if (onlyIfChanged && JSON.stringify(next) === JSON.stringify(cfg)) return;
+  cfg = next;
   if (cfg.server !== server) data = noData();
+  if (!data.quotaAt) send('data', data);  // clear the old sign before rendering a new source
   send('config', cfg);
   const lost = (cfg.characters || []).filter(id => !cfg.chars.some(ch => ch.id === id));
   if (lost.length) send('toast', t('err.read', { f: lost.join(', ') + '/character.json' }));
@@ -164,10 +232,12 @@ function reload() {
 // ---------- demo data (server: "demo"): cycles through calm / busy / empty / idle every 15 s ----------
 function demoData() {
   const now = Date.now(), t = Math.floor(now / 15000) % 4;
-  const used = [[20, 35, 10, 5, 25, 15], [60, 80, 40, 30, 78, 60], [97, 99, 70, 50, 93, 100], [30, 45, 12, 8, 20, 40]][t];
-  const state = [['working', 'idle', 'working', 'working'], ['working', 'working', 'idle', 'working'],
-                 ['working', 'working', 'working', 'idle'], ['idle', 'sleeping', 'sleeping', 'idle']][t];
-  const age = s => (s === 'working' ? 5 : 4000);
+  const used = [[20, 35, 10, 5, 25, 15, 12, 8, 30], [60, 80, 40, 30, 78, 60, 45, 92, 55], [97, 99, 70, 50, 93, 100, 60, 100, 96], [30, 45, 12, 8, 20, 40, 5, 12, 34]][t];
+  const family = ['cli:claude', 'cli:codex', 'cli:grok', 'cli:antigravity', 'cli:vibe', 'local:main'];
+  const agents = [...new Set([...family, ...cfg.chars.flatMap(ch => ch.agent || [])])];   // characters the user made play along
+  const awake = ['101011', '110011', '111111', ' 1   1'][t];   // 1 at work, 0 awake, blank asleep
+  const state = agents.map((_, i) => ({ 1: 'working', 0: 'idle' }[awake[i % 6]] || 'sleeping'));
+  const age = s => ({ working: 5, idle: 300 }[s] || 9000);
   const win = (id, u, h) => ({ id, used_pct: u, resets_at: now / 1000 + h * 3600 });
   return {
     quotaAt: now, agentsAt: now, error: null,
@@ -176,46 +246,78 @@ function demoData() {
       claude2: { ok: true, windows: [win('5h', used[2], 4), win('7d', used[3], 100)] },
       codex: { ok: true, windows: [win('7d', used[4], 90)] },
       grok: { ok: true, windows: [win('7d', used[5], 50)] },
+      antigravity: { ok: true, windows: [win('5h', used[6], 3), win('7d', used[7], 70)] },
+      mistral: { ok: true, windows: [win('vibe_month', used[8], 200)] },
     },
-    agents: [['cli:claude', 0], ['cli:codex', 1], ['cli:grok', 2], ['cli:qwen', 3]].map(([id, i]) =>
+    agents: agents.map((id, i) =>
       ({ id, state: state[i], last_activity_age_sec: age(state[i]), doing: state[i] === 'working' ? 'demo task' : '' })),
   };
 }
 const isDemo = () => !cfg.server || cfg.server === 'demo';
 
 // ---------- data server ----------
-async function getJson(url) {
+// Only one read per endpoint. A manual refresh can supersede a slow read. Check identity
+// even after abort: an old response may already be queued when the server changes.
+const pending = new Map();
+let afterRefresh;
+async function request(name, done, force = false) {
+  if (pending.has(name) && !force) return;
+  pending.get(name)?.abort();
   const ctl = new AbortController();
+  pending.set(name, ctl);
   const t = setTimeout(() => ctl.abort(), 8000);
+  let result, error;
   try {
-    const r = await fetch(url, { signal: ctl.signal });
+    const method = name === 'refresh' ? 'POST' : 'GET';
+    const r = await fetch(cfg.server + '/api/' + name, { method, signal: ctl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return await r.json();
-  } finally { clearTimeout(t); }
+    if (method === 'GET') result = (await r.json())?.[name];
+  } catch (e) { error = String(e.message || e); }
+  finally { clearTimeout(t); }
+  if (pending.get(name) !== ctl) return;
+  pending.delete(name);
+  done(result, error);
 }
 const RETRY_SEC = 5;
-async function pollQuota() {
+function pollQuota(force = false) {
   if (isDemo()) { Object.assign(data, demoData()); send('data', data); return; }
-  const into = data;
-  try { const j = await getJson(cfg.server + '/api/quota'); into.quota = j.quota; into.quotaAt = Date.now(); into.error = null; }
-  catch (e) {
-    into.error = String(e.message || e);
-    // the network comes up some seconds after a login or a wake-up: do not wait a whole period
-    clearTimeout(retry); retry = setTimeout(pollQuota, RETRY_SEC * 1000);
-  }
-  send('data', data);
+  clearTimeout(retry);
+  return request('quota', (quota, error) => {
+    if (quota && typeof quota === 'object' && !Array.isArray(quota)) {
+      data.quota = quota; data.quotaAt = Date.now(); data.error = null;
+    } else {
+      data.error = error || 'Invalid quota response';
+      // The network may come up seconds after a login or a wake-up.
+      retry = setTimeout(pollQuota, RETRY_SEC * 1000);
+    }
+    send('data', data);
+  }, force);
 }
-async function pollAgents() {
+function pollAgents(force = false) {
   if (isDemo()) return;
-  const into = data;
-  try { const j = await getJson(cfg.server + '/api/agents'); into.agents = j.agents; into.agentsAt = Date.now(); }
-  catch (e) { into.error = String(e.message || e); }
-  send('data', data);
+  return request('agents', (agents, error) => {
+    if (Array.isArray(agents)) {
+      data.agents = agents; data.agentsAt = Date.now(); data.agentsError = null;
+    } else data.agentsError = error || 'Invalid agents response';
+    send('data', data);
+  }, force);
+}
+function refresh() {
+  if (isDemo()) return pollQuota();
+  clearTimeout(afterRefresh);
+  // POST is optional. Re-read even after a 404 or timeout.
+  return request('refresh', () => {
+    afterRefresh = setTimeout(() => pollQuota(true), 1500);
+    pollAgents(true);
+  });
 }
 function restartPolling() {
-  timers.forEach(clearInterval); clearTimeout(retry);
+  timers.forEach(clearInterval); clearTimeout(retry); clearTimeout(afterRefresh);
+  for (const ctl of pending.values()) ctl.abort();
+  pending.clear();
   pollQuota(); pollAgents();
-  timers = [setInterval(pollQuota, (isDemo() ? 5 : cfg.pollQuotaSec || 60) * 1000), setInterval(pollAgents, (cfg.pollAgentsSec || 20) * 1000)];
+  timers = [setInterval(pollQuota, (isDemo() ? 5 : cfg.pollQuotaSec || 60) * 1000)];
+  if (!isDemo()) timers.push(setInterval(pollAgents, (cfg.pollAgentsSec || 20) * 1000));
 }
 
 // ---------- window placement ----------
@@ -226,25 +328,58 @@ function anchorPos(anchor, w, disp) {
   if (anchor === 'top-left') return { x: b.x, y: b.y };
   return { x: Math.round(b.x + (b.width - w) / 2), y: b.y };
 }
-function place(size) {
+// Where a strip of this size stands, and how much of the screen it may use from there: a
+// longer row gets smaller. At the top edge the last pixels belong to the buttons of a window.
+const BUTTONS = 140;
+let room = 0;
+function spot([w, h]) {
   const r = cfg.rail;
-  const [w, h] = size || win.getSize();
   const all = screen.getAllDisplays();
-  let { x, y } = r;
   const free = r.anchor === 'free';
-  // a free position on a monitor that is gone: top centre until the monitor is back
-  if (!free || !all.some(({ bounds: b }) => x < b.x + b.width && x + w > b.x && y < b.y + b.height && y + h > b.y)) {
-    const a = anchorPos(r.anchor, w, all.find(d => d.id === r.display) || screen.getPrimaryDisplay());
-    x = a.x + (free ? 0 : r.x); y = a.y + (free ? 0 : r.y);
+  // Choose the display by the saved point, never by the current width. Otherwise
+  // growing the window can put it back on a disconnected screen to the left.
+  const at = free && all.find(({ bounds: b }) =>
+    r.x >= b.x && r.x < b.x + b.width && r.y >= b.y && r.y < b.y + b.height);
+  const display = at || all.find(d => d.id === r.display) || screen.getPrimaryDisplay();
+  const b = display.bounds, a = anchorPos(r.anchor, w, display);
+  const dx = free ? 0 : r.x;
+  let x = at ? r.x : a.x + dx;
+  const y = Math.max(b.y, Math.min(at ? r.y : a.y + (free ? 0 : r.y), b.y + b.height - h));
+  const keep = y - b.y < 40 ? BUTTONS : 0;
+  const right = b.x + b.width - keep;
+  const available = at || r.anchor === 'top-left' ? right - x : b.width - 2 * Math.max(-dx, dx + keep);
+  // The minimum zoom (or the editor) can still be wider. Move only this
+  // window, never the saved point or the room used to compute the next size.
+  x = Math.max(b.x, Math.min(x, right - w));
+  return { x, y, room: Math.max(1, Math.round(available)) };
+}
+// A stationary mouse produces no move event when the strip comes back under it.
+function reportCursor() {
+  if (!shown || editing) return;
+  const p = screen.getCursorScreenPoint(), [x, y] = win.getPosition(), [w, h] = win.getSize();
+  const inside = p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
+  send('cursor', inside ? { x: p.x - x, y: p.y - y } : null);
+}
+function place(size) {
+  if (drag) return dragTick(size);
+  const [w, h] = size = size || win.getSize();
+  const at = spot(size);
+  const x = Math.round(at.x), y = Math.round(at.y);
+  const [px, py] = win.getPosition(), [pw, ph] = win.getSize();
+  if (x !== px || y !== py || w !== pw || h !== ph) {
+    win.setBounds({ x, y, width: w, height: h });
+    reportCursor();
   }
-  win.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
+  if (at.room !== room) send('room', room = at.room);
 }
 
 let drag = null;
-function dragTick() {
+function dragTick(size) {
   if (!drag) return;
   const p = screen.getCursorScreenPoint();
-  const [w, h] = win.getSize();
+  if (!size && p.x === drag.x && p.y === drag.y) return;
+  drag.x = p.x; drag.y = p.y;
+  const [w, h] = size || win.getSize();
   win.setBounds({ x: p.x - drag.dx, y: p.y - drag.dy, width: w, height: h });
 }
 function dragEnd() {
@@ -278,8 +413,10 @@ function dragEnd() {
 // not running (measured 2026-11-25), so it is not a reason for this rule.
 function setShown(on) {
   shown = on;
+  if (!on) dragEnd();
   if (!on && !editing) win.setIgnoreMouseEvents(true, { forward: true });
   send('shown', on);
+  if (on) reportCursor();
 }
 
 function applyVisibility() {
@@ -297,9 +434,10 @@ function applyVisibility() {
 function saveBind(change) {
   cfg.bind = Object.assign({ enabled: false, mode: 'foreground', match: [], hideDelaySec: 0.2 }, cfg.bind);
   change(cfg.bind);
-  saveConfig(cfg);
+  if (!saveConfig(cfg)) return false;
   send('config', cfg);
   applyVisibility();
+  return true;
 }
 
 function ruleLabel(r) {
@@ -311,12 +449,12 @@ function ruleLabel(r) {
 function toggleWindow(w) {
   if (!w) return;
   let bound = false;
-  saveBind(x => {
+  const saved = saveBind(x => {
     const i = x.match.findIndex(r => r.hwnd && Number(r.hwnd) === Number(w.hwnd));
     if (i >= 0) x.match.splice(i, 1);
     else { x.match.push({ hwnd: w.hwnd, process: w.proc, title: w.title }); x.enabled = true; bound = true; }
   });
-  send('toast', t(bound ? 'bind.bound' : 'bind.unbound', { x: `${w.proc || ''} ${String(w.title || '').slice(0, 24)}` }));
+  if (saved) send('toast', t(bound ? 'bind.bound' : 'bind.unbound', { x: `${w.proc || ''} ${String(w.title || '').slice(0, 24)}` }));
 }
 
 function bindMenu() {
@@ -366,21 +504,44 @@ function registerHotkey() {
 }
 
 // ---------- menus ----------
+// Everybody in the pets folder may stand on the strip: "cast" in config.json is the order they stand in, others come after it by name.
+function castMenu() {
+  let ids = [];
+  try { ids = fs.readdirSync(path.join(PETS, 'characters'), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort(); } catch {}
+  const order = [...new Set([...(cfg.cast || []), ...(cfg.characters || []), ...ids])].filter(id => ids.includes(id));
+  const on = new Set(cfg.characters || []);
+  const loaded = new Set(cfg.chars.map(ch => ch.id));
+  return order.map(id => {
+    let ch = cfg.chars.find(c => c.id === id);
+    if (!ch) try { ch = readJson(path.join(PETS, 'characters', id, 'character.json')); } catch {}
+    const name = ch?.name && typeof ch.name === 'object' ? ch.name[cfg.langResolved] || Object.values(ch.name)[0] : ch?.name;
+    // An unreadable draft can be unchecked, but does not count as the last pet.
+    const enabled = on.has(id) ? on.size > 1 && !(loaded.has(id) && loaded.size === 1) : !!ch;
+    return { label: name || id, type: 'checkbox', checked: on.has(id), enabled,
+      click: m => {
+        on[m.checked ? 'add' : 'delete'](id);
+        cfg.characters = order.filter(x => on.has(x));
+        if (!saveConfig(cfg)) return;
+        send('config', cfg);   // saveConfig already reloaded the characters
+        if (isDemo()) pollQuota();   // only demo data depends on the cast
+      } };
+  });
+}
+
 function menu() {
   return Menu.buildFromTemplate([
-    { label: t(editing ? 'menu.endAdjust' : 'menu.adjust'), click: () => setEditing(!editing) },
+    { label: t(editing ? 'menu.endAdjust' : 'menu.adjust'), enabled: editing || cfg.chars.length > 0, click: () => setEditing(!editing) },
     { label: t('menu.lock'), type: 'checkbox', checked: !!cfg.rail.locked, click: (m) => { cfg.rail.locked = m.checked; saveConfig(cfg); send('config', cfg); } },
     { label: t('menu.quotaEmptyPose'), type: 'checkbox', checked: cfg.showQuotaEmptyPose !== false,
       click: (m) => { cfg.showQuotaEmptyPose = m.checked; saveConfig(cfg); send('config', cfg); } },
     { label: t('menu.size'), submenu: [50, 60, 70, 80, 90, 100, 120, 150].map(p => ({ label: p + '%', type: 'radio',
         checked: Math.round((cfg.rail.zoom || 1) * 100) === p, click: () => send('zoom', p / 100) })) },
+    { label: t('menu.cast'), submenu: castMenu() },
     { label: t('menu.bind'), submenu: bindMenu() },
     { label: t('menu.lang'), submenu: [['auto', t('menu.langAuto')], ['zh-TW', '繁體中文'], ['en', 'English']].map(([v, l]) => ({
         label: l, type: 'radio', checked: (cfg.lang || 'auto') === v, click: () => { cfg.lang = v; saveConfig(cfg); tray.setToolTip(t('app.title')); send('config', cfg); } })) },
     { type: 'separator' },
-    { label: t('menu.refresh'), click: async () => {
-        if (!isDemo()) try { await fetch(cfg.server + '/api/refresh', { method: 'POST' }); } catch {}
-        setTimeout(pollQuota, 1500); pollAgents(); } },
+    { label: t('menu.refresh'), click: refresh },
     { label: t('menu.reload'), click: reload },
     { label: t('menu.folder'), click: () => shell.openPath(PETS) },
     { type: 'separator' },
@@ -391,10 +552,13 @@ function menu() {
   ]);
 }
 function setEditing(on) {
+  if (on) dragEnd();
   editing = on;
   win.setIgnoreMouseEvents(!on, { forward: true });
   if (on) win.focus();
   send('editing', on);
+  if (!on) send('config', cfg);  // discard the renderer's draft, including when leaving from the tray
+  if (!on) reportCursor();
   if (binder) applyVisibility();
 }
 
@@ -422,13 +586,13 @@ app.whenReady().then(() => {
   tray.on('click', () => tray.popUpContextMenu(menu()));
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
 
-  ipcMain.handle('init', () => ({ cfg, data, editing, shown }));
+  ipcMain.handle('init', () => ({ cfg, data, editing, shown, room: room = spot(win.getSize()).room }));
   ipcMain.handle('mask', (_e, url) => { try { return alphaMask(url); } catch { return null; } });
   ipcMain.on('size', (_e, w, h) => place([Math.ceil(w), Math.ceil(h)]));
-  ipcMain.on('hit', (_e, over) => { if (!editing) win.setIgnoreMouseEvents(!(over && shown), { forward: true }); });
+  ipcMain.on('hit', (_e, over) => { if (!editing && !drag) win.setIgnoreMouseEvents(!(over && shown), { forward: true }); });
   ipcMain.on('menu', () => menu().popup({ window: win }));
   ipcMain.on('drag-start', (_e, cx, cy) => {
-    if (cfg.rail.locked || editing) return;
+    if (drag || !shown || cfg.rail.locked || editing) return;
     const [x, y] = win.getPosition();
     const p = screen.getCursorScreenPoint();
     drag = { dx: p.x - x, dy: p.y - y, timer: setInterval(dragTick, 16) };
@@ -436,11 +600,11 @@ app.whenReady().then(() => {
   ipcMain.on('drag-end', dragEnd);
   ipcMain.on('save', (_e, next, { lock } = {}) => {
     if (lock) next.rail.locked = true;
-    saveConfig(next);
+    if (!saveConfig(next)) { if (!editing) send('config', cfg); return; }
     if (lock) setEditing(false);
-    send('config', cfg);
+    else send('config', cfg);
   });
-  ipcMain.on('edit', (_e, on) => { if (!on) cfg = loadConfig(); setEditing(on); send('config', cfg); });
+  ipcMain.on('edit', (_e, on) => setEditing(on));
 
   binder = new WinBind(app.getPath('userData'), applyVisibility);
   binder.start();
